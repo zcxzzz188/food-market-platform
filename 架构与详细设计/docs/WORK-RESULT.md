@@ -463,3 +463,84 @@
 - 第4节固定角色表、第5节范围维度表和第15节22模块追踪表不变；技术正文和安全边界不变。
 - 未修改`SECURITY.md`、其他正式文件、代码或配置；未执行构建、测试、启动、Git暂存或提交。
 - 本`docs/WORK-RESULT.md`修改后的实际SHA-256、字节长度和格式结果以写入后的外部核验为准，不在正文中固定自引用最终哈希。
+## 正式技术基线直接替换候选独立审查B项定向收口结果
+
+- 日期：2026-08-12。
+- Chat独立审查结论：B；原技术栈正文主体审查通过，本轮仅执行最小定向收口。
+- 本轮仅修正：当前阶段元数据；五份候选的实际同步状态；WORK-RESULT记录位置和审计口径。
+- ADR-0002文件不存在；ADR-0002误任务记录仍为0。
+- ARCHITECTURE、DATABASE、API、SECURITY四份设计候选已经与ADR-0001同步形成；五份候选共同等待Chat独立审查和用户批准。
+- 未修改技术方案主体；未改变54个逻辑实体、7个逻辑模块、22个正式功能模块、42个操作组、78条外部HTTP方法/路径、7个Java内部契约。
+- 未改变正式角色、双认证、逐场责任指定、数据所有权、当前视图与追加历史、游客公开、AI人工最终判断和MySQL唯一正式业务事实源。
+- 未修改`JAVA-CODING-STANDARD-DECISIONS.md`；未修改需求；未修改代码、`pom.xml`、SQL/Flyway、Docker、CI或Python工程。
+- `正式技术基线直接替换候选编制恢复核验结果`记录已从历史中间位置移除，本记录位于WORK-RESULT真实文件末尾；未修改其后任何真实历史记录内容或顺序。
+- Git写操作=NONE；代码修改=NONE。
+
+- 当前仍为候选，等待Chat最终独立复核：`WAITING_FOR_CHAT_FINAL_REVIEW`。
+- 本轮五份技术候选修订后均为UTF-8无BOM、LF、尾部LF；各文件最终SHA-256和字节长度以本轮外部核验输出为准，不在本记录中固定WORK-RESULT自引用哈希。
+
+## 正式技术基线直接替换同版本正式批准落盘
+
+- 正式批准日期：2026-08-12；Chat最终独立审查结论：A；用户已正式批准。
+- 批准对象及版本：ADR-0001 1.0、ARCHITECTURE 1.1、DATABASE 1.1、API 1.0、SECURITY 1.1。
+- 本次为同版本正式技术基线直接替换批准，不升版；五份文件自2026-08-12起作为当前正式技术基线正式生效。
+- ADR-0002 `架构与详细设计/docs/ADR/0002-后端持久化访问技术选型调整.md`不存在，不属于正式基线；WORK-RESULT中原ADR-0002误任务记录仍为0。
+- 当前正式技术栈摘要：Java 21 / Spring Boot 3.x方向模块化单体、Spring MVC、Spring Security、JWT Access/Refresh方向、MyBatis/MyBatis-Plus与`mapper/`、Flyway唯一正式Schema迁移源、MySQL唯一正式业务事实源、Redis热点缓存、MinIO/S3兼容对象存储、独立Python AI Service（FastAPI/Pydantic及LangChain/LangGraph等方向）与Java↔Python HTTP REST；AI只辅助且由有权人工最终判断。
+- 冻结边界保持：54个逻辑实体、7个逻辑模块、22个正式功能模块、42个API操作组、78条外部HTTP方法/路径、7个Java模块化单体内部契约；正式角色、双认证、活动审核责任人逐场指定、数据唯一逻辑所有权、当前视图与追加历史、游客公开边界均未改变。
+- `JAVA-CODING-STANDARD-DECISIONS.md`尚未同步，不属于本次批准；4.1A代码迁移尚未开始。
+- 未修改需求、需求附件、代码、`pom.xml`、SQL/Flyway migration、Docker、CI、Python工程、Nginx；未执行构建、测试、启动或任何Git写操作。
+- 项目仍处于阶段4迭代开发；本记录不授权后续工程实现，未决实施参数继续按五份正式文档和后续获授权任务处理。
+- 五份正式技术文档外部核验结果：
+  - ADR-0001：SHA-256 `C3FD201CF2AEF32E171F1340B6D68E8823205CD408BFE37E572E3AAE5B689C76`；10229字节；UTF-8无BOM；LF；尾部LF。
+  - ARCHITECTURE：SHA-256 `2891579AEC80E53D97E51230426EE3639485CC89B10A9085BF48E1794EDD92D9`；33737字节；UTF-8无BOM；LF；尾部LF。
+  - DATABASE：SHA-256 `1E663B0BAF8EB886A3C939202520EE9131ABAC9633261C4B44AB9866C8E3584B`；64102字节；UTF-8无BOM；LF；尾部LF。
+  - API：SHA-256 `7C6E5007053525A350A382F646C9C931D586D72C5F60584AF6BE866E49513DE7`；50184字节；UTF-8无BOM；LF；尾部LF。
+  - SECURITY：SHA-256 `82D3F2974182F481950D6E04690D00926BE5EB273C7095B2E53F7507547D9407`；25624字节；UTF-8无BOM；LF；尾部LF。
+- 本记录位于`WORK-RESULT.md`真实EOF；WORK-RESULT自身最终SHA-256不写入正文，以避免自引用哈希悖论。
+- Git写操作=NONE；代码修改=NONE。
+
+## Slice 0 实施设计包正式批准落盘
+
+- 原候选文件名：`架构与详细设计/docs/SLICE-0-实施设计候选包.md`
+- 正式文件名：`架构与详细设计/docs/SLICE-0-实施设计包.md`
+- 正式版本：`1.0`
+- 批准日期：`2026-08-14`
+- Chat独立审查：`A`
+- `DESIGN_APPROVAL=PASS`
+- `OPEN_DECISIONS=NONE`
+- `OWNED_DEFECT=0`
+- `BACKEND_IMPLEMENTATION_AUTHORIZED=YES`
+- `FRONTEND_IMPLEMENTATION_AUTHORIZED=NO`
+
+## Slice 1 实施设计正式批准落盘
+
+- 日期：2026-08-16
+- Stage：Stage 4
+- Slice：Slice 1
+- 工作类型：实施设计正式批准落盘
+- Chat 独立审查：A
+- 设计批准：PASS
+- 设计冻结：PASS
+- 正式版本：1.0
+- OPEN_DECISIONS：NONE
+- OWNED_DEFECT：NONE
+- BACKEND_IMPLEMENTATION_AUTHORIZED：YES
+- FRONTEND_IMPLEMENTATION_AUTHORIZED：NO
+- SLICE_2_AUTHORIZED：NO
+- OpenAPI：21 paths / 24 unique operations / 0 unresolved local refs
+- 本轮未修改技术设计正文
+- 本轮未执行代码、迁移、构建、测试、启动、数据库操作或 Git 写操作
+- 下一门禁：Slice 1 后端实现 + 全部必要后端测试
+
+## Slice 1 正式批准落盘一致性修正
+
+- 原因：批准后的 Normative Language 残留候选/未授权治理文字；
+- 修正范围：仅一条治理状态声明；
+- TECHNICAL_DESIGN_SEMANTICS_CHANGED=NO；
+- GOVERNANCE_STATUS_LINE_CHANGED=YES；
+- Slice 1 设计状态：A / PASS / FROZEN；
+- BACKEND_IMPLEMENTATION_AUTHORIZED=YES；
+- FRONTEND_IMPLEMENTATION_AUTHORIZED=NO；
+- SLICE_2_AUTHORIZED=NO；
+- OpenAPI：21 paths / 24 unique operations / 0 unresolved local refs；
+- 本轮未执行代码、迁移、构建、测试、启动或 Git 写操作。
