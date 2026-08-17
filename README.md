@@ -20,9 +20,10 @@
 
 ## 4. 当前技术栈
 
-- 后端：Java 21、Spring Boot 4.1.0、Maven。
+- 后端：Java 21、Spring Boot 3.5.16、Spring MVC、Spring Security、JWT Access/Refresh、MyBatis/MyBatis-Plus 3.5.17、Flyway、MySQL、Maven。
 - 前端：Vue 3.5.41、JavaScript、Vite 8.2.0、`@vitejs/plugin-vue` 6.0.8、npm。
-- 当前不使用TypeScript、Vue Router、Pinia或业务接口；本地开发依赖已接入MySQL和Redis，Redis仅用于Spring Session服务端会话。
+- 前端继续使用JavaScript，不使用TypeScript；Slice 0已包含路由配置、认证状态、API客户端及身份、组织、活动授权、通知待办和审计相关页面；本地开发依赖已接入MySQL和Redis，Redis仅提供可失效、可重建热点缓存基础连接能力，尚未实现业务缓存。
+- Slice 0已完成Spring Security下的JWT Access/Refresh认证、Refresh Token的MySQL轮换与撤销事实、Cookie/CSRF边界及基于MySQL正式事实的受控授权；Redis不承载登录状态或服务端会话。
 
 ## 5. 目录结构
 
@@ -46,7 +47,7 @@ frontend/
 
 ## 7. 后端构建、测试和启动
 
-后端目录为`backend/`，Maven坐标为`com.zcx:food-market-platform-backend:0.0.1-SNAPSHOT`，Java根包为`com.zcx`，主启动类为`FoodMarketPlatformApplication`。当前为最小启动骨架，并包含上下文加载、MySQL连接和Redis Session集成测试，尚无业务Controller或业务接口。
+后端目录为`backend/`，Maven坐标为`com.zcx:food-market-platform-backend:0.0.1-SNAPSHOT`，Java根包为`com.zcx`，主启动类为`FoodMarketPlatformApplication`。当前已完成Slice 0“平台、身份与租户基础”后端实现，包含认证与当前上下文、组织成员、活动授权、逐场审核责任指定、系统内通知与待办、资源限定审计历史，以及对应OpenAPI和测试。
 
 ### 7.1 基础验证
 
@@ -55,11 +56,11 @@ frontend/
 ```powershell
 Set-Location backend
 mvn -B -ntp test
-mvn -B -ntp -DskipTests package
+mvn -B -ntp package
 ```
 
 - `mvn -B -ntp test`成功的判据为`BUILD SUCCESS`，且测试零failure、零error。
-- `mvn -B -ntp -DskipTests package`成功的判据为`BUILD SUCCESS`。
+- `mvn -B -ntp package`成功的判据为`BUILD SUCCESS`，且测试零failure、零error。
 
 ### 7.2 local profile环境变量与启动
 
@@ -88,7 +89,7 @@ mvn spring-boot:run -Dspring-boot.run.profiles=local
 
 ### 7.3 MySQL集成验证
 
-`MySqlConnectionIT`验证Spring local配置可以连接项目Docker MySQL，并验证当前数据库中未创建业务表。它需要`APP_DB_URL`、`APP_DB_USERNAME`和`APP_DB_PASSWORD`。
+`MySqlConnectionIT`验证Spring local配置可以连接项目Docker MySQL，并验证Flyway V1已创建`user_account`、`business_role`和`account_role`三张表及五个固定业务角色。它需要`APP_DB_URL`、`APP_DB_USERNAME`和`APP_DB_PASSWORD`。
 
 在已设置第7.2节变量、且Docker MySQL正常运行时，于`backend/`目录执行：
 
@@ -96,19 +97,21 @@ mvn spring-boot:run -Dspring-boot.run.profiles=local
 mvn -B -ntp -Dtest=MySqlConnectionIT test
 ```
 
-成功判据为`BUILD SUCCESS`、`MySqlConnectionIT`通过、零failure和零error，且数据库连接与未创建业务表的验证均成功。
+成功判据为`BUILD SUCCESS`、`MySqlConnectionIT`通过、零failure和零error，且数据库连接、三张表和五个固定业务角色的验证均成功。
 
-### 7.4 Redis Session集成验证
+### 7.4 Identity Mapper集成验证
 
-`RedisSessionIT`验证Spring Session使用Redis完成最小Session生命周期，不是Redis业务缓存、业务事实持久化或通用Redis CRUD测试。它需要`APP_REDIS_HOST`、`APP_REDIS_PORT`和`APP_REDIS_PASSWORD`。
+`IdentityMapperIT`在真实MySQL上验证Spring Boot、Flyway、MyBatis-Plus、三个Identity Mapper和对应持久化对象可以按V1映射读取。它使用只读查询，不修改已有数据；实际验证结果以测试命令输出为准。
 
-在已设置第7.2节变量、且Docker Redis正常运行时，于`backend/`目录执行：
+在已设置第7.2节数据库变量、且Docker MySQL正常运行时，于`backend/`目录执行：
 
 ```powershell
-mvn -B -ntp -Dtest=RedisSessionIT test
+mvn -B -ntp -Dtest=IdentityMapperIT test
 ```
 
-成功判据为`BUILD SUCCESS`、`RedisSessionIT`通过、零failure和零error，且Spring Session创建、保存、读取和删除验证完成。
+成功判据为`BUILD SUCCESS`、`IdentityMapperIT`通过、零failure和零error，且三个Mapper可创建、三张表可读取、五个固定业务角色及关键字段映射正确。
+
+Redis当前仅保留普通访问和后续热点缓存所需的基础连接能力；尚未实现业务缓存key、TTL、`@Cacheable`或缓存专项测试。
 
 ## 8. 前端安装、构建和启动
 
@@ -153,12 +156,10 @@ docker compose stop
 
 ## 10. 当前尚未实现的内容
 
-- 业务数据表和数据库迁移。
-- OpenAPI。
-- Spring Security和安全Cookie。
-- 业务模块和业务接口。
-- Vue Router、Pinia、API客户端和业务页面。
-- 前后端联调。
+- Slice 1及后续业务切片中的主办组织认证、市集现实生命周期、商户认证、活动准入、现场履约、归档等业务能力；具体范围以已批准实施设计和后续切片门禁为准。
+- Redis业务热点缓存实现和专项测试；Redis当前仍不得承载登录状态、正式业务事实、审计、限流或幂等事实源。
+- MinIO/S3对象存储、Python AI Service及其受控Java↔Python集成。
+- Slice 1及后续前后端业务联调和对应E2E验证。
 - Nginx和部署配置。
 
 不得在README中增加时间计划、完成日期、未经批准的技术选择或业务能力。
