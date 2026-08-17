@@ -1,0 +1,122 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.zcx.mapper.market.MarketAuthorizationMapper">
+    <select id="selectByRefAndMarket" resultType="com.zcx.domain.query.market.MarketAuthorizationRecord">
+        SELECT ma.market_authorization_id AS id,
+               ma.authorization_ref,
+               ma.organizer_id,
+               ma.market_id,
+               fm.market_ref,
+               ma.organizer_member_id,
+               om.member_ref,
+               ma.authorization_scope_code,
+               ma.effective_at,
+               ma.expires_at,
+               ma.revoked_at,
+               ma.is_current AS current,
+               ma.version
+        FROM market_authorization ma
+        INNER JOIN food_market fm ON fm.market_id = ma.market_id
+                                  AND fm.organizer_id = ma.organizer_id
+        INNER JOIN organizer_member om ON om.organizer_member_id = ma.organizer_member_id
+                                      AND om.organizer_id = ma.organizer_id
+        WHERE ma.authorization_ref = #{authorizationRef}
+          AND ma.market_id = #{marketId}
+          AND ma.organizer_id = #{organizerId}
+        LIMIT 1
+    </select>
+
+    <select id="selectByRefAndMarketForUpdate" resultType="com.zcx.domain.entity.market.MarketAuthorization">
+        SELECT market_authorization_id AS id, authorization_ref, organizer_id, market_id,
+               organizer_member_id, authorization_scope_code, effective_at, expires_at,
+               revoked_at, is_current AS current, version, granted_by_account_id,
+               revoked_by_account_id, revocation_reason, created_at, updated_at
+        FROM market_authorization
+        WHERE authorization_ref = #{authorizationRef}
+          AND market_id = #{marketId}
+          AND organizer_id = #{organizerId}
+        FOR UPDATE
+    </select>
+
+    <select id="existsCurrentByMarketMemberScope" resultType="boolean">
+        SELECT EXISTS (
+            SELECT 1
+            FROM market_authorization
+            WHERE market_id = #{marketId}
+              AND organizer_member_id = #{organizerMemberId}
+              AND authorization_scope_code = #{scopeCode}
+              AND is_current = TRUE
+              AND revoked_at IS NULL
+        )
+    </select>
+
+    <select id="existsCurrentReviewAuthorization" resultType="boolean">
+        SELECT EXISTS (
+            SELECT 1
+            FROM market_authorization
+            WHERE market_id = #{marketId}
+              AND organizer_member_id = #{organizerMemberId}
+              AND authorization_scope_code = 'APPLICATION_REVIEW_ASSIST'
+              AND is_current = TRUE
+              AND effective_at &lt;= #{now}
+              AND (expires_at IS NULL OR expires_at &gt; #{now})
+              AND revoked_at IS NULL
+        )
+    </select>
+
+    <select id="existsCurrentAuthorizationForAccount" resultType="boolean">
+        SELECT EXISTS (
+            SELECT 1
+            FROM market_authorization ma
+            INNER JOIN organizer_member om
+                ON om.organizer_member_id = ma.organizer_member_id
+               AND om.organizer_id = ma.organizer_id
+            WHERE ma.market_id = #{marketId}
+              AND om.account_id = #{accountId}
+              AND ma.is_current = TRUE
+              AND ma.effective_at &lt;= #{now}
+              AND (ma.expires_at IS NULL OR ma.expires_at &gt; #{now})
+              AND om.is_current = TRUE
+              AND om.effective_at &lt;= #{now}
+              AND (om.expires_at IS NULL OR om.expires_at &gt; #{now})
+              AND om.revoked_at IS NULL
+              AND ma.revoked_at IS NULL
+        )
+    </select>
+
+    <select id="existsCurrentAuthorizationForAccountAndScope" resultType="boolean">
+        SELECT EXISTS (
+            SELECT 1
+            FROM market_authorization ma
+            INNER JOIN organizer_member om
+                ON om.organizer_member_id = ma.organizer_member_id
+               AND om.organizer_id = ma.organizer_id
+            WHERE ma.market_id = #{marketId}
+              AND ma.authorization_scope_code = #{scopeCode}
+              AND om.account_id = #{accountId}
+              AND ma.is_current = TRUE
+              AND ma.effective_at &lt;= #{now}
+              AND (ma.expires_at IS NULL OR ma.expires_at &gt; #{now})
+              AND om.is_current = TRUE
+              AND om.effective_at &lt;= #{now}
+              AND (om.expires_at IS NULL OR om.expires_at &gt; #{now})
+              AND om.revoked_at IS NULL
+              AND ma.revoked_at IS NULL
+        )
+    </select>
+
+    <update id="revoke">
+        UPDATE market_authorization
+        SET is_current = FALSE,
+            revoked_at = #{revokedAt},
+            revoked_by_account_id = #{revokedByAccountId},
+            revocation_reason = #{reason},
+            version = version + 1,
+            updated_at = #{updatedAt}
+        WHERE market_authorization_id = #{id}
+          AND version = #{expectedVersion}
+          AND is_current = TRUE
+    </update>
+</mapper>

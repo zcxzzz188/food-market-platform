@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.zcx.mapper.identity.UserAccountMapper">
+    <select id="selectByLoginIdentifier" resultType="com.zcx.domain.entity.identity.UserAccount">
+        SELECT account_id AS id, account_ref, login_identifier, password_hash,
+               account_status_code, created_at, updated_at
+        FROM user_account
+        WHERE login_identifier = #{loginIdentifier}
+        LIMIT 1
+    </select>
+
+    <select id="selectByAccountRef" resultType="com.zcx.domain.entity.identity.UserAccount">
+        SELECT account_id AS id, account_ref, login_identifier, password_hash,
+               account_status_code, created_at, updated_at
+        FROM user_account
+        WHERE account_ref = #{accountRef}
+        LIMIT 1
+    </select>
+</mapper>

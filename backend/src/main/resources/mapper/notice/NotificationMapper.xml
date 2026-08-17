@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.zcx.mapper.notice.NotificationMapper">
+    <select id="listMine" resultType="com.zcx.domain.query.notice.NotificationRecord">
+        SELECT n.notification_id AS id,
+               n.notification_ref,
+               n.notification_type_code,
+               n.title,
+               n.summary,
+               n.available_at,
+               n.read_at,
+               n.delivery_state_code,
+               n.organizer_id,
+               n.market_id,
+               fm.market_ref,
+               n.source_event_key
+        FROM notification n
+        LEFT JOIN food_market fm ON fm.market_id = n.market_id
+                                AND fm.organizer_id = n.organizer_id
+        WHERE n.recipient_account_id = #{accountId}
+          AND ((#{platformOnly} = TRUE AND n.organizer_id IS NULL AND n.market_id IS NULL)
+               OR (#{platformOnly} = FALSE AND (n.organizer_id IS NULL OR n.organizer_id = #{organizerId})))
+          AND (#{unread} IS NULL OR (#{unread} = TRUE AND n.read_at IS NULL)
+               OR (#{unread} = FALSE AND n.read_at IS NOT NULL))
+          AND (#{afterId} IS NULL OR n.notification_id &gt; #{afterId})
+          AND (
+              n.organizer_id IS NULL
+              OR EXISTS (
+                  SELECT 1
+                  FROM organizer_member om
+                  WHERE om.organizer_id = n.organizer_id
+                    AND om.account_id = n.recipient_account_id
+                    AND om.is_current = TRUE
+                    AND om.effective_at &lt;= #{now}
+                    AND (om.expires_at IS NULL OR om.expires_at &gt; #{now})
+                    AND om.revoked_at IS NULL
+              )
+          )
+          AND (
+              n.market_id IS NULL
+              OR EXISTS (
+                  SELECT 1
+                  FROM organizer_member om
+                  INNER JOIN market_authorization ma
+                      ON ma.organizer_member_id = om.organizer_member_id
+                     AND ma.organizer_id = om.organizer_id
+                  WHERE om.account_id = n.recipient_account_id
+                    AND ma.market_id = n.market_id
+                    AND ma.is_current = TRUE
+                    AND ma.effective_at &lt;= #{now}
+                    AND (ma.expires_at IS NULL OR ma.expires_at &gt; #{now})
+                    AND ma.revoked_at IS NULL
+                    AND om.effective_at &lt;= #{now}
+                    AND (om.expires_at IS NULL OR om.expires_at &gt; #{now})
+                    AND om.is_current = TRUE
+                    AND om.revoked_at IS NULL
+              )
+              OR EXISTS (
+                  SELECT 1
+                  FROM activity_reviewer_assignment ar
+                  INNER JOIN organizer_member om
+                      ON om.organizer_member_id = ar.organizer_member_id
+                     AND om.organizer_id = ar.organizer_id
+                  WHERE om.account_id = n.recipient_account_id
+                    AND ar.market_id = n.market_id
+                    AND ar.is_current = TRUE
+                    AND om.effective_at &lt;= #{now}
+                    AND (om.expires_at IS NULL OR om.expires_at &gt; #{now})
+                    AND om.is_current = TRUE
+                    AND om.revoked_at IS NULL
+              )
+          )
+        ORDER BY n.notification_id
+        LIMIT #{limit}
+    </select>
+</mapper>

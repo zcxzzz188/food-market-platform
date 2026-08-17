@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.zcx.mapper.audit.AuditLogMapper">
+    <select id="selectRecentIdempotency" resultType="com.zcx.domain.entity.audit.AuditLog">
+        SELECT audit_log_id AS id, audit_ref, event_key, actor_kind_code, actor_account_id,
+               actor_role_code, organizer_id, market_id, action_code, target_type_code,
+               target_ref, result_code, reason_code, reason_summary, request_id,
+               idempotency_scope, idempotency_key_hash, request_fingerprint,
+               result_resource_type, result_resource_ref, occurred_at, created_at
+        FROM audit_log
+        WHERE idempotency_scope = #{scope}
+          AND idempotency_key_hash = #{keyHash}
+          AND created_at &gt;= #{cutoff}
+        ORDER BY audit_log_id DESC
+        LIMIT 1
+        FOR UPDATE
+    </select>
+
+    <select id="listHistory" resultType="com.zcx.domain.query.audit.AuditHistoryRecord">
+        SELECT audit_log_id AS id, audit_ref, action_code, result_code, actor_role_code,
+               reason_code, occurred_at
+        FROM audit_log
+        WHERE target_type_code = #{targetType}
+          AND target_ref = #{targetRef}
+          AND (#{organizerId} IS NULL OR organizer_id = #{organizerId})
+          AND (#{marketId} IS NULL OR market_id = #{marketId})
+          AND (#{from} IS NULL OR occurred_at &gt;= #{from})
+          AND (#{to} IS NULL OR occurred_at &lt;= #{to})
+          AND (#{action} IS NULL OR action_code = #{action})
+          AND (#{afterId} IS NULL OR audit_log_id &gt; #{afterId})
+        ORDER BY audit_log_id
+        LIMIT #{limit}
+    </select>
+</mapper>

@@ -1,0 +1,36 @@
+package com.zcx.mapper.notice;
+
+import com.baomidou.mybatisplus.core.mapper.BaseMapper;
+import com.zcx.domain.query.notice.TodoRecord;
+import com.zcx.domain.entity.notice.TodoItem;
+import java.time.LocalDateTime;
+import java.util.List;
+import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Param;
+
+/** 责任待办持久化边界。 */
+@Mapper
+public interface TodoItemMapper extends BaseMapper<TodoItem> {
+
+    List<TodoRecord> listMine(@Param("accountId") Long accountId,
+                              @Param("organizerId") Long organizerId,
+                              @Param("platformOnly") boolean platformOnly,
+                              @Param("state") String state,
+                              @Param("afterId") Long afterId,
+                              @Param("now") LocalDateTime now,
+                              @Param("limit") int limit);
+
+    TodoItem selectByRefAndAccountForUpdate(@Param("todoRef") String todoRef,
+                                            @Param("accountId") Long accountId,
+                                            @Param("now") LocalDateTime now);
+
+    com.zcx.domain.query.notice.TodoRecord selectViewByRefAndAccount(@Param("todoRef") String todoRef,
+                                                                   @Param("accountId") Long accountId,
+                                                                   @Param("now") LocalDateTime now);
+
+    int acknowledge(@Param("id") Long id,
+                    @Param("accountId") Long accountId,
+                    @Param("expectedVersion") Long expectedVersion,
+                    @Param("acknowledgedAt") LocalDateTime acknowledgedAt,
+                    @Param("updatedAt") LocalDateTime updatedAt);
+}

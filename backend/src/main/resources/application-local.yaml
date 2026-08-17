@@ -11,3 +11,7 @@ spring:
   sql:
     init:
       mode: never
+
+security:
+  cookie:
+    local-profile: true

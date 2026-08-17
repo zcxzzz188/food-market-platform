@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.zcx.mapper.market.FoodMarketMapper">
+    <select id="selectByRef" resultType="com.zcx.domain.entity.market.FoodMarket">
+        SELECT market_id AS id, market_ref, organizer_id, display_name,
+               created_by_account_id, version, created_at, updated_at
+        FROM food_market
+        WHERE market_ref = #{marketRef}
+        LIMIT 1
+    </select>
+
+    <select id="selectByRefAndOrganizer" resultType="com.zcx.domain.entity.market.FoodMarket">
+        SELECT market_id AS id, market_ref, organizer_id, display_name,
+               created_by_account_id, version, created_at, updated_at
+        FROM food_market
+        WHERE market_ref = #{marketRef}
+          AND organizer_id = #{organizerId}
+        LIMIT 1
+    </select>
+</mapper>

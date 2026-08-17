@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.zcx.mapper.organization.OrganizerMapper">
+    <select id="selectByRef" resultType="com.zcx.domain.entity.organization.Organizer">
+        SELECT organizer_id AS id, organizer_ref, display_name, created_by_account_id,
+               version, created_at, updated_at
+        FROM organizer
+        WHERE organizer_ref = #{organizerRef}
+        LIMIT 1
+    </select>
+</mapper>

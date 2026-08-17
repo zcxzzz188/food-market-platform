@@ -1,0 +1,22 @@
+mybatis-plus:
+  mapper-locations: classpath*:/mapper/**/*.xml
+  configuration:
+    map-underscore-to-camel-case: true
+  global-config:
+    db-config:
+      table-underline: true
+      id-type: auto
+
+security:
+  jwt:
+    enabled: ${APP_JWT_ENABLED:false}
+    issuer: ${APP_JWT_ISSUER:food-market-platform}
+    audience: ${APP_JWT_AUDIENCE:food-market-platform}
+    key-id: ${APP_JWT_KEY_ID:primary}
+    private-key: ${APP_JWT_PRIVATE_KEY:}
+    public-key: ${APP_JWT_PUBLIC_KEY:}
+    csrf-secret: ${APP_CSRF_SECRET:}
+  cookie:
+    local-profile: false
+    secure: true
+    path: /api/v1/auth

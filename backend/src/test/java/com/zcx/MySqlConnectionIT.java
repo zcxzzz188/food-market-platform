@@ -20,7 +20,7 @@ class MySqlConnectionIT {
     private DataSource dataSource;
 
     @Test
-    void connectsToMySqlWithoutCreatingBusinessTables() throws SQLException {
+    void connectsToMySqlAndAppliesSlice0Migrations() throws SQLException {
         try (Connection connection = dataSource.getConnection();
              Statement statement = connection.createStatement()) {
             try (ResultSet resultSet = statement.executeQuery("SELECT 1")) {
@@ -29,9 +29,27 @@ class MySqlConnectionIT {
             }
 
             try (ResultSet resultSet = statement.executeQuery(
-                    "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE()")) {
+                    "SELECT COUNT(*) FROM information_schema.tables "
+                            + "WHERE table_schema = DATABASE() "
+                            + "AND table_name IN ('user_account', 'business_role', 'account_role', "
+                            + "'organizer', 'food_market', 'auth_refresh_token', 'organizer_member', "
+                            + "'market_authorization', 'activity_reviewer_assignment', 'notification', "
+                            + "'todo_item', 'audit_log')")) {
                 resultSet.next();
-                assertEquals(0, resultSet.getInt(1));
+                assertEquals(12, resultSet.getInt(1));
+            }
+
+            try (ResultSet resultSet = statement.executeQuery(
+                    "SELECT COUNT(*) FROM information_schema.columns "
+                            + "WHERE table_schema = DATABASE() AND table_name = 'user_account' "
+                            + "AND column_name = 'account_ref'")) {
+                resultSet.next();
+                assertEquals(1, resultSet.getInt(1));
+            }
+
+            try (ResultSet resultSet = statement.executeQuery("SELECT COUNT(*) FROM business_role")) {
+                resultSet.next();
+                assertEquals(5, resultSet.getInt(1));
             }
         }
     }

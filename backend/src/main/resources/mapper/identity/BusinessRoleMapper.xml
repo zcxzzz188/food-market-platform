@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.zcx.mapper.identity.BusinessRoleMapper">
+    <select id="selectEffectiveByCode" resultType="com.zcx.domain.entity.identity.BusinessRole">
+        SELECT role_id AS id, role_code, role_name, is_effective, created_at, updated_at
+        FROM business_role
+        WHERE role_code = #{roleCode}
+          AND is_effective = TRUE
+        LIMIT 1
+    </select>
+</mapper>

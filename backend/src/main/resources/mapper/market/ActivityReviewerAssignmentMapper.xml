@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.zcx.mapper.market.ActivityReviewerAssignmentMapper">
+    <sql id="assignmentColumns">
+        ar.assignment_id AS id,
+        ar.assignment_ref,
+        ar.organizer_id,
+        ar.market_id,
+        fm.market_ref,
+        ar.organizer_member_id,
+        om.member_ref,
+        om.account_id,
+        ar.assigned_at,
+        ar.ended_at,
+        ar.is_current AS current,
+        ar.version
+    </sql>
+
+    <select id="selectCurrentByMarket" resultType="com.zcx.domain.query.market.ReviewerAssignmentRecord">
+        SELECT <include refid="assignmentColumns"/>
+        FROM activity_reviewer_assignment ar
+        INNER JOIN food_market fm ON fm.market_id = ar.market_id
+                                  AND fm.organizer_id = ar.organizer_id
+        INNER JOIN organizer_member om ON om.organizer_member_id = ar.organizer_member_id
+                                      AND om.organizer_id = ar.organizer_id
+        WHERE ar.market_id = #{marketId}
+          AND ar.organizer_id = #{organizerId}
+          AND ar.is_current = TRUE
+        LIMIT 1
+    </select>
+
+    <select id="selectByRefAndMarket" resultType="com.zcx.domain.query.market.ReviewerAssignmentRecord">
+        SELECT <include refid="assignmentColumns"/>
+        FROM activity_reviewer_assignment ar
+        INNER JOIN food_market fm ON fm.market_id = ar.market_id
+                                  AND fm.organizer_id = ar.organizer_id
+        INNER JOIN organizer_member om ON om.organizer_member_id = ar.organizer_member_id
+                                      AND om.organizer_id = ar.organizer_id
+        WHERE ar.assignment_ref = #{assignmentRef}
+          AND ar.market_id = #{marketId}
+          AND ar.organizer_id = #{organizerId}
+        LIMIT 1
+    </select>
+
+    <select id="selectCurrentEntityForUpdate" resultType="com.zcx.domain.entity.market.ActivityReviewerAssignment">
+        SELECT assignment_id AS id, assignment_ref, organizer_id, market_id, organizer_member_id,
+               assigned_at, ended_at, is_current AS current, version, assigned_by_account_id,
+               change_reason, created_at, updated_at
+        FROM activity_reviewer_assignment
+        WHERE market_id = #{marketId}
+          AND organizer_id = #{organizerId}
+          AND is_current = TRUE
+        FOR UPDATE
+    </select>
+
+    <update id="endCurrent">
+        UPDATE activity_reviewer_assignment
+        SET is_current = FALSE,
+            ended_at = #{endedAt},
+            version = version + 1,
+            updated_at = #{updatedAt}
+        WHERE assignment_id = #{id}
+          AND version = #{expectedVersion}
+          AND is_current = TRUE
+    </update>
+</mapper>

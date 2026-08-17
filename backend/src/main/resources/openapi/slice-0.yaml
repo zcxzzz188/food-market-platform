@@ -1,0 +1,548 @@
+openapi: 3.1.0
+info:
+  title: 浙江食品市集平台 API
+  version: 1.0.0-slice0
+  description: Slice 0 平台、身份、组织成员、活动授权、责任、通知、待办与资源限定审计接口。
+servers:
+  - url: /api/v1
+    description: Slice 0 正式 API 前缀
+tags:
+  - name: IAM
+  - name: ORG-STAFF
+  - name: NOTICE
+  - name: AUDIT
+  - name: TENANT
+security:
+  - bearerAuth: []
+paths:
+  /auth/login:
+    post:
+      tags: [IAM]
+      operationId: login
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {$ref: '#/components/schemas/LoginRequest'}}
+      responses:
+        '200': {$ref: '#/components/responses/LoginSucceeded'}
+        '400': {$ref: '#/components/responses/ValidationFailed'}
+        '401': {$ref: '#/components/responses/AuthenticationFailed'}
+  /auth/refresh:
+    post:
+      tags: [IAM]
+      operationId: refreshAccessToken
+      security: [{refreshCookie: []}]
+      parameters: [{$ref: '#/components/parameters/CsrfToken'}]
+      responses:
+        '200': {$ref: '#/components/responses/TokenRefreshed'}
+        '401': {$ref: '#/components/responses/RefreshRejected'}
+        '403': {$ref: '#/components/responses/CsrfRejected'}
+  /auth/logout:
+    post:
+      tags: [IAM, AUDIT]
+      operationId: logout
+      security: [{refreshCookie: []}]
+      parameters:
+        - {$ref: '#/components/parameters/CsrfToken'}
+        - {$ref: '#/components/parameters/IdempotencyKey'}
+      responses:
+        '204':
+          description: 会话已退出且 Refresh/CSRF Cookie 已清除
+          headers: {Idempotency-Replayed: {$ref: '#/components/headers/IdempotencyReplayed'}}
+        '401': {$ref: '#/components/responses/RefreshRejected'}
+        '403': {$ref: '#/components/responses/CsrfRejected'}
+  /me/context:
+    get:
+      tags: [IAM, TENANT]
+      operationId: getCurrentContext
+      responses:
+        '200': {$ref: '#/components/responses/CurrentContext'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '409': {$ref: '#/components/responses/ContextUnavailable'}
+  /organizers/{organizerRef}/members:
+    parameters: [{$ref: '#/components/parameters/OrganizerRef'}]
+    get:
+      tags: [ORG-STAFF, TENANT]
+      operationId: listOrganizerMembers
+      parameters:
+        - {$ref: '#/components/parameters/PageAfter'}
+        - {$ref: '#/components/parameters/PageSize'}
+      responses:
+        '200': {$ref: '#/components/responses/MemberList'}
+        '400': {$ref: '#/components/responses/ValidationFailed'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/ForbiddenOrNotFound'}
+    post:
+      tags: [ORG-STAFF, TENANT]
+      operationId: grantOrganizerMember
+      parameters: [{$ref: '#/components/parameters/IdempotencyKey'}]
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {$ref: '#/components/schemas/GrantMemberRequest'}}
+      responses:
+        '201': {$ref: '#/components/responses/MemberCreated'}
+        '400': {$ref: '#/components/responses/ValidationFailed'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/ForbiddenOrNotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '503': {$ref: '#/components/responses/RequiredTodoUnavailable'}
+  /organizers/{organizerRef}/members/{memberRef}/revoke:
+    parameters:
+      - {$ref: '#/components/parameters/OrganizerRef'}
+      - {$ref: '#/components/parameters/MemberRef'}
+    post:
+      tags: [ORG-STAFF, TENANT, AUDIT]
+      operationId: revokeOrganizerMember
+      parameters: [{$ref: '#/components/parameters/IdempotencyKey'}]
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {$ref: '#/components/schemas/RevokeRequest'}}
+      responses:
+        '200': {$ref: '#/components/responses/MemberView'}
+        '400': {$ref: '#/components/responses/ValidationFailed'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/ForbiddenOrNotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+  /markets/{marketRef}/authorizations:
+    parameters: [{$ref: '#/components/parameters/MarketRef'}]
+    post:
+      tags: [ORG-STAFF, TENANT, AUDIT]
+      operationId: grantMarketAuthorization
+      parameters: [{$ref: '#/components/parameters/IdempotencyKey'}]
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {$ref: '#/components/schemas/GrantAuthorizationRequest'}}
+      responses:
+        '201': {$ref: '#/components/responses/AuthorizationCreated'}
+        '400': {$ref: '#/components/responses/ValidationFailed'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/ForbiddenOrNotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '503': {$ref: '#/components/responses/RequiredTodoUnavailable'}
+  /markets/{marketRef}/authorizations/{authorizationRef}/revoke:
+    parameters:
+      - {$ref: '#/components/parameters/MarketRef'}
+      - {$ref: '#/components/parameters/AuthorizationRef'}
+    post:
+      tags: [ORG-STAFF, TENANT, AUDIT]
+      operationId: revokeMarketAuthorization
+      parameters: [{$ref: '#/components/parameters/IdempotencyKey'}]
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {$ref: '#/components/schemas/RevokeRequest'}}
+      responses:
+        '200': {$ref: '#/components/responses/AuthorizationView'}
+        '400': {$ref: '#/components/responses/ValidationFailed'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/ForbiddenOrNotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+  /markets/{marketRef}/reviewer-assignments:
+    parameters: [{$ref: '#/components/parameters/MarketRef'}]
+    post:
+      tags: [ORG-STAFF, TENANT, AUDIT]
+      operationId: assignActivityReviewer
+      parameters: [{$ref: '#/components/parameters/IdempotencyKey'}]
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {$ref: '#/components/schemas/AssignReviewerRequest'}}
+      responses:
+        '201': {$ref: '#/components/responses/ReviewerCreated'}
+        '400': {$ref: '#/components/responses/ValidationFailed'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/ForbiddenOrNotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/ReviewerNotAuthorized'}
+        '503': {$ref: '#/components/responses/RequiredTodoUnavailable'}
+  /organizers/{organizerRef}/members/{memberRef}/history:
+    parameters:
+      - {$ref: '#/components/parameters/OrganizerRef'}
+      - {$ref: '#/components/parameters/MemberRef'}
+    get:
+      tags: [ORG-STAFF, TENANT, AUDIT]
+      operationId: getOrganizerMemberHistory
+      parameters:
+        - {$ref: '#/components/parameters/PageAfter'}
+        - {$ref: '#/components/parameters/PageSize'}
+        - {$ref: '#/components/parameters/HistoryFrom'}
+        - {$ref: '#/components/parameters/HistoryTo'}
+        - {$ref: '#/components/parameters/HistoryAction'}
+      responses:
+        '200': {$ref: '#/components/responses/HistoryList'}
+        '400': {$ref: '#/components/responses/ValidationFailed'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/ForbiddenOrNotFound'}
+  /markets/{marketRef}/authorizations/{authorizationRef}/history:
+    parameters:
+      - {$ref: '#/components/parameters/MarketRef'}
+      - {$ref: '#/components/parameters/AuthorizationRef'}
+    get:
+      tags: [ORG-STAFF, TENANT, AUDIT]
+      operationId: getMarketAuthorizationHistory
+      parameters:
+        - {$ref: '#/components/parameters/PageAfter'}
+        - {$ref: '#/components/parameters/PageSize'}
+        - {$ref: '#/components/parameters/HistoryFrom'}
+        - {$ref: '#/components/parameters/HistoryTo'}
+        - {$ref: '#/components/parameters/HistoryAction'}
+      responses:
+        '200': {$ref: '#/components/responses/HistoryList'}
+        '400': {$ref: '#/components/responses/ValidationFailed'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/ForbiddenOrNotFound'}
+  /markets/{marketRef}/reviewer-assignments/{assignmentRef}/history:
+    parameters:
+      - {$ref: '#/components/parameters/MarketRef'}
+      - {$ref: '#/components/parameters/AssignmentRef'}
+    get:
+      tags: [ORG-STAFF, TENANT, AUDIT]
+      operationId: getReviewerAssignmentHistory
+      parameters:
+        - {$ref: '#/components/parameters/PageAfter'}
+        - {$ref: '#/components/parameters/PageSize'}
+        - {$ref: '#/components/parameters/HistoryFrom'}
+        - {$ref: '#/components/parameters/HistoryTo'}
+        - {$ref: '#/components/parameters/HistoryAction'}
+      responses:
+        '200': {$ref: '#/components/responses/HistoryList'}
+        '400': {$ref: '#/components/responses/ValidationFailed'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/ForbiddenOrNotFound'}
+  /me/notifications:
+    get:
+      tags: [NOTICE, TENANT]
+      operationId: listMyNotifications
+      parameters:
+        - {$ref: '#/components/parameters/PageAfter'}
+        - {$ref: '#/components/parameters/PageSize'}
+        - {name: unread, in: query, schema: {type: boolean}}
+      responses:
+        '200': {$ref: '#/components/responses/NotificationList'}
+        '400': {$ref: '#/components/responses/ValidationFailed'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+  /me/todos:
+    get:
+      tags: [NOTICE, TENANT]
+      operationId: listMyTodos
+      parameters:
+        - {$ref: '#/components/parameters/PageAfter'}
+        - {$ref: '#/components/parameters/PageSize'}
+        - {name: state, in: query, schema: {$ref: '#/components/schemas/TodoState'}}
+      responses:
+        '200': {$ref: '#/components/responses/TodoList'}
+        '400': {$ref: '#/components/responses/ValidationFailed'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+  /todos/{todoRef}/acknowledge:
+    parameters: [{$ref: '#/components/parameters/TodoRef'}]
+    post:
+      tags: [NOTICE, TENANT, AUDIT]
+      operationId: acknowledgeTodo
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {$ref: '#/components/schemas/ExpectedVersionRequest'}}
+      responses:
+        '200': {$ref: '#/components/responses/TodoView'}
+        '400': {$ref: '#/components/responses/ValidationFailed'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '404': {$ref: '#/components/responses/ForbiddenOrNotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: RS256 Access JWT，RSA 至少 2048 bit，Header 必须包含 kid；Access TTL 15 分钟。
+    refreshCookie:
+      type: apiKey
+      in: cookie
+      name: refresh_token
+      description: HttpOnly、Secure、SameSite=Strict、Path=/api/v1/auth；Refresh 不进入 JSON、URL、日志或前端持久化。
+  parameters:
+    OrganizerRef: {name: organizerRef, in: path, required: true, schema: {$ref: '#/components/schemas/ExternalRef'}}
+    MarketRef: {name: marketRef, in: path, required: true, schema: {$ref: '#/components/schemas/ExternalRef'}}
+    MemberRef: {name: memberRef, in: path, required: true, schema: {$ref: '#/components/schemas/ExternalRef'}}
+    AuthorizationRef: {name: authorizationRef, in: path, required: true, schema: {$ref: '#/components/schemas/ExternalRef'}}
+    AssignmentRef: {name: assignmentRef, in: path, required: true, schema: {$ref: '#/components/schemas/ExternalRef'}}
+    TodoRef: {name: todoRef, in: path, required: true, schema: {$ref: '#/components/schemas/ExternalRef'}}
+    PageAfter: {name: 'page[after]', in: query, schema: {type: string, maxLength: 256}}
+    PageSize: {name: 'page[size]', in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 20}}
+    IdempotencyKey: {name: Idempotency-Key, in: header, required: true, schema: {type: string, minLength: 1, maxLength: 128}}
+    CsrfToken: {name: X-CSRF-Token, in: header, required: true, schema: {type: string, minLength: 16, maxLength: 256}}
+    HistoryFrom: {name: from, in: query, schema: {type: string, format: date-time}}
+    HistoryTo: {name: to, in: query, schema: {type: string, format: date-time}}
+    HistoryAction: {name: action, in: query, schema: {type: string, maxLength: 64, pattern: '^[A-Z][A-Z0-9_]{0,63}$'}}
+  headers:
+    IdempotencyReplayed:
+      description: 是否从七日 MySQL 幂等窗口回放。
+      schema: {type: string, enum: ['true', 'false']}
+  schemas:
+    ExternalRef: {type: string, minLength: 34, maxLength: 64, pattern: '^[a-z][a-z0-9]*_[0-9a-f]{32}$'}
+    RoleCode: {type: string, enum: [PLATFORM_ADMIN, PLATFORM_CERT_REVIEWER, ORGANIZER_ADMIN, ORGANIZER_STAFF, FOOD_MERCHANT]}
+    ScopeCode: {type: string, pattern: '^[A-Z][A-Z0-9_]{0,63}$'}
+    AuthorizationScopeCode: {type: string, enum: [APPLICATION_REVIEW_ASSIST, ONSITE_OPERATION_ASSIST]}
+    TodoState: {type: string, enum: [PENDING, COMPLETED, TRANSFERRED]}
+    ResourceRef:
+      type: object
+      required: [type, ref]
+      additionalProperties: false
+      properties: {type: {type: string}, ref: {$ref: '#/components/schemas/ExternalRef'}}
+    LoginRequest:
+      type: object
+      required: [loginIdentifier, password]
+      additionalProperties: false
+      properties:
+        loginIdentifier: {type: string, minLength: 1, maxLength: 255}
+        password: {type: string, minLength: 1, maxLength: 256, writeOnly: true}
+    AccessToken:
+      type: object
+      required: [accessToken, tokenType, expiresIn, context]
+      additionalProperties: false
+      properties:
+        accessToken: {type: string}
+        tokenType: {type: string, enum: [Bearer]}
+        expiresIn: {type: integer, format: int64, minimum: 1}
+        context: {$ref: '#/components/schemas/CurrentContext'}
+    CurrentContext:
+      type: object
+      required: [accountRef, role, scopeConfirmed]
+      additionalProperties: false
+      properties:
+        accountRef: {$ref: '#/components/schemas/ExternalRef'}
+        role: {$ref: '#/components/schemas/RoleCode'}
+        organizer: {oneOf: [{$ref: '#/components/schemas/ResourceRef'}, {type: 'null'}]}
+        market: {oneOf: [{$ref: '#/components/schemas/ResourceRef'}, {type: 'null'}]}
+        currentReviewerAssignment: {oneOf: [{$ref: '#/components/schemas/ResourceRef'}, {type: 'null'}]}
+        scopeConfirmed: {type: boolean}
+    GrantMemberRequest:
+      type: object
+      required: [accountRef, effectiveAt]
+      additionalProperties: false
+      properties:
+        accountRef: {$ref: '#/components/schemas/ExternalRef'}
+        effectiveAt: {type: string, format: date-time}
+        expiresAt: {type: [string, 'null'], format: date-time}
+    GrantAuthorizationRequest:
+      type: object
+      required: [memberRef, authorizationScopeCode, effectiveAt]
+      additionalProperties: false
+      properties:
+        memberRef: {$ref: '#/components/schemas/ExternalRef'}
+        authorizationScopeCode: {$ref: '#/components/schemas/AuthorizationScopeCode'}
+        effectiveAt: {type: string, format: date-time}
+        expiresAt: {type: [string, 'null'], format: date-time}
+    AssignReviewerRequest:
+      type: object
+      required: [memberRef, assignedAt, changeReason]
+      additionalProperties: false
+      properties:
+        memberRef: {$ref: '#/components/schemas/ExternalRef'}
+        assignedAt: {type: string, format: date-time}
+        changeReason: {type: string, minLength: 1, maxLength: 500}
+        expectedVersion: {type: [integer, 'null'], format: int64, minimum: 0}
+    RevokeRequest:
+      type: object
+      required: [expectedVersion, reason]
+      additionalProperties: false
+      properties:
+        expectedVersion: {type: integer, format: int64, minimum: 0}
+        reason: {type: string, minLength: 1, maxLength: 500}
+    ExpectedVersionRequest:
+      type: object
+      required: [expectedVersion]
+      additionalProperties: false
+      properties: {expectedVersion: {type: integer, format: int64, minimum: 0}}
+    OrganizerMember:
+      type: object
+      required: [memberRef, accountRef, organizerRef, effectiveAt, current, version]
+      properties:
+        memberRef: {$ref: '#/components/schemas/ExternalRef'}
+        accountRef: {$ref: '#/components/schemas/ExternalRef'}
+        organizerRef: {$ref: '#/components/schemas/ExternalRef'}
+        effectiveAt: {type: string, format: date-time}
+        expiresAt: {type: [string, 'null'], format: date-time}
+        revokedAt: {type: [string, 'null'], format: date-time}
+        current: {type: boolean}
+        version: {type: integer, format: int64}
+    MarketAuthorization:
+      type: object
+      required: [authorizationRef, marketRef, memberRef, scopeCode, effectiveAt, current, version]
+      properties:
+        authorizationRef: {$ref: '#/components/schemas/ExternalRef'}
+        marketRef: {$ref: '#/components/schemas/ExternalRef'}
+        memberRef: {$ref: '#/components/schemas/ExternalRef'}
+        scopeCode: {$ref: '#/components/schemas/AuthorizationScopeCode'}
+        effectiveAt: {type: string, format: date-time}
+        expiresAt: {type: [string, 'null'], format: date-time}
+        revokedAt: {type: [string, 'null'], format: date-time}
+        current: {type: boolean}
+        version: {type: integer, format: int64}
+    ReviewerAssignment:
+      type: object
+      required: [assignmentRef, marketRef, memberRef, assignedAt, current, version]
+      properties:
+        assignmentRef: {$ref: '#/components/schemas/ExternalRef'}
+        marketRef: {$ref: '#/components/schemas/ExternalRef'}
+        memberRef: {$ref: '#/components/schemas/ExternalRef'}
+        assignedAt: {type: string, format: date-time}
+        endedAt: {type: [string, 'null'], format: date-time}
+        current: {type: boolean}
+        version: {type: integer, format: int64}
+    Notification:
+      type: object
+      required: [notificationRef, typeCode, title, availableAt]
+      properties:
+        notificationRef: {$ref: '#/components/schemas/ExternalRef'}
+        typeCode: {$ref: '#/components/schemas/ScopeCode'}
+        title: {type: string, maxLength: 200}
+        summary: {type: [string, 'null'], maxLength: 500}
+        target: {oneOf: [{$ref: '#/components/schemas/ResourceRef'}, {type: 'null'}]}
+        availableAt: {type: string, format: date-time}
+        readAt: {type: [string, 'null'], format: date-time}
+    TodoItem:
+      type: object
+      required: [todoRef, typeCode, state, title, version]
+      properties:
+        todoRef: {$ref: '#/components/schemas/ExternalRef'}
+        typeCode: {$ref: '#/components/schemas/ScopeCode'}
+        state: {$ref: '#/components/schemas/TodoState'}
+        title: {type: string, maxLength: 200}
+        summary: {type: [string, 'null'], maxLength: 500}
+        target: {oneOf: [{$ref: '#/components/schemas/ResourceRef'}, {type: 'null'}]}
+        dueAt: {type: [string, 'null'], format: date-time}
+        acknowledgedAt: {type: [string, 'null'], format: date-time}
+        version: {type: integer, format: int64}
+    HistoryEntry:
+      type: object
+      required: [auditRef, actionCode, resultCode, occurredAt]
+      properties:
+        auditRef: {$ref: '#/components/schemas/ExternalRef'}
+        actionCode: {$ref: '#/components/schemas/ScopeCode'}
+        resultCode: {$ref: '#/components/schemas/ScopeCode'}
+        actorRole: {type: [string, 'null']}
+        reasonCode: {type: [string, 'null']}
+        occurredAt: {type: string, format: date-time}
+    Page:
+      type: object
+      required: [size]
+      properties:
+        nextAfter: {type: [string, 'null'], maxLength: 256}
+        size: {type: integer, minimum: 0, maximum: 100}
+    Error:
+      type: object
+      required: [code, message, requestId]
+      properties:
+        code: {type: string}
+        message: {type: string}
+        requestId: {type: string}
+        fieldErrors: {type: array, items: {type: object}}
+    LoginResponse:
+      type: object
+      required: [data, requestId]
+      properties:
+        data: {$ref: '#/components/schemas/AccessToken'}
+        requestId: {type: string}
+    RefreshResponse:
+      type: object
+      required: [data, requestId]
+      properties:
+        data: {$ref: '#/components/schemas/AccessToken'}
+        requestId: {type: string}
+    CurrentContextResponse:
+      type: object
+      required: [data, requestId]
+      properties:
+        data: {$ref: '#/components/schemas/CurrentContext'}
+        requestId: {type: string}
+    MemberResponse:
+      type: object
+      required: [data, requestId]
+      properties:
+        data: {$ref: '#/components/schemas/OrganizerMember'}
+        requestId: {type: string}
+    MemberListResponse:
+      type: object
+      required: [data, page, requestId]
+      properties:
+        data: {type: array, items: {$ref: '#/components/schemas/OrganizerMember'}}
+        page: {$ref: '#/components/schemas/Page'}
+        requestId: {type: string}
+    AuthorizationResponse:
+      type: object
+      required: [data, requestId]
+      properties:
+        data: {$ref: '#/components/schemas/MarketAuthorization'}
+        requestId: {type: string}
+    ReviewerResponse:
+      type: object
+      required: [data, requestId]
+      properties:
+        data: {$ref: '#/components/schemas/ReviewerAssignment'}
+        requestId: {type: string}
+    NotificationListResponse:
+      type: object
+      required: [data, page, requestId]
+      properties:
+        data: {type: array, items: {$ref: '#/components/schemas/Notification'}}
+        page: {$ref: '#/components/schemas/Page'}
+        requestId: {type: string}
+    TodoResponse:
+      type: object
+      required: [data, requestId]
+      properties:
+        data: {$ref: '#/components/schemas/TodoItem'}
+        requestId: {type: string}
+    TodoListResponse:
+      type: object
+      required: [data, page, requestId]
+      properties:
+        data: {type: array, items: {$ref: '#/components/schemas/TodoItem'}}
+        page: {$ref: '#/components/schemas/Page'}
+        requestId: {type: string}
+    HistoryListResponse:
+      type: object
+      required: [data, page, requestId]
+      properties:
+        data: {type: array, items: {$ref: '#/components/schemas/HistoryEntry'}}
+        page: {$ref: '#/components/schemas/Page'}
+        requestId: {type: string}
+  responses:
+    LoginSucceeded: {description: 登录成功，Access 在 JSON，Refresh/CSRF 通过 Set-Cookie 返回, content: {application/json: {schema: {$ref: '#/components/schemas/LoginResponse'}}}}
+    TokenRefreshed: {description: Refresh 已轮换，新的 Refresh 通过 Set-Cookie 返回, content: {application/json: {schema: {$ref: '#/components/schemas/RefreshResponse'}}}}
+    CurrentContext: {description: 当前固定身份和最小业务范围, content: {application/json: {schema: {$ref: '#/components/schemas/CurrentContextResponse'}}}}
+    MemberCreated: {description: 成员授权已建立, headers: {Idempotency-Replayed: {$ref: '#/components/headers/IdempotencyReplayed'}}, content: {application/json: {schema: {$ref: '#/components/schemas/MemberResponse'}}}}
+    MemberView: {description: 撤回后的成员当前视图, headers: {Idempotency-Replayed: {$ref: '#/components/headers/IdempotencyReplayed'}}, content: {application/json: {schema: {$ref: '#/components/schemas/MemberResponse'}}}}
+    MemberList: {description: 当前组织成员列表, content: {application/json: {schema: {$ref: '#/components/schemas/MemberListResponse'}}}}
+    AuthorizationCreated: {description: 活动授权已建立, headers: {Idempotency-Replayed: {$ref: '#/components/headers/IdempotencyReplayed'}}, content: {application/json: {schema: {$ref: '#/components/schemas/AuthorizationResponse'}}}}
+    AuthorizationView: {description: 撤回后的活动授权视图, headers: {Idempotency-Replayed: {$ref: '#/components/headers/IdempotencyReplayed'}}, content: {application/json: {schema: {$ref: '#/components/schemas/AuthorizationResponse'}}}}
+    ReviewerCreated: {description: 当前活动责任已指定, headers: {Idempotency-Replayed: {$ref: '#/components/headers/IdempotencyReplayed'}}, content: {application/json: {schema: {$ref: '#/components/schemas/ReviewerResponse'}}}}
+    NotificationList: {description: 当前账户可见通知列表, content: {application/json: {schema: {$ref: '#/components/schemas/NotificationListResponse'}}}}
+    TodoList: {description: 当前账户可见待办列表, content: {application/json: {schema: {$ref: '#/components/schemas/TodoListResponse'}}}}
+    TodoView: {description: 待办处理标记已更新, content: {application/json: {schema: {$ref: '#/components/schemas/TodoResponse'}}}}
+    HistoryList: {description: 资源限定历史列表, content: {application/json: {schema: {$ref: '#/components/schemas/HistoryListResponse'}}}}
+    AuthenticationFailed: {description: 凭据、账户状态或固定上下文不可用, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+    RefreshRejected: {description: Refresh 缺失、无效、过期或重放, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+    CsrfRejected: {description: CSRF Cookie/Header 校验失败, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+    Unauthenticated: {description: 未认证或 Token 不可用, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+    Forbidden: {description: 已认证但能力不足, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+    ForbiddenOrNotFound: {description: 不暴露私有目标存在性, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+    ValidationFailed: {description: 请求校验失败, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+    Conflict: {description: 并发、幂等或唯一约束冲突, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+    RequiredTodoUnavailable: {description: 关键责任待办无法与业务事实同事务落库, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+    ReviewerNotAuthorized: {description: 被指定人员不是当前有效授权成员, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+    ContextUnavailable: {description: 当前范围缺失或歧义, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
