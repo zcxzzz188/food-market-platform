@@ -1,6 +1,6 @@
 package com.zcx.controller.market;
 
-import com.zcx.common.api.ApiResponse;
+import com.zcx.common.api.Result;
 import com.zcx.common.exception.ApiExceptions;
 import com.zcx.domain.dto.market.GrantAuthorizationRequest;
 import com.zcx.domain.dto.common.RevokeRequest;
@@ -12,6 +12,7 @@ import com.zcx.security.SecurityPrincipal;
 import com.zcx.security.SecurityPrincipalSupport;
 import com.zcx.service.market.MarketAuthorizationService;
 import com.zcx.service.ServiceResult;
+import jakarta.annotation.Resource;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Pattern;
 import org.springframework.beans.factory.ObjectProvider;
@@ -31,14 +32,11 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/v1/markets/{marketRef}/authorizations")
 public class MarketAuthorizationController {
 
-    private final ObjectProvider<MarketAuthorizationService> marketAuthorizationService;
-
-    public MarketAuthorizationController(ObjectProvider<MarketAuthorizationService> marketAuthorizationService) {
-        this.marketAuthorizationService = marketAuthorizationService;
-    }
+    @Resource
+    private ObjectProvider<MarketAuthorizationService> marketAuthorizationService;
 
     @PostMapping
-    public ResponseEntity<ApiResponse<MarketViews.MarketAuthorization>> grant(
+    public ResponseEntity<Result<MarketViews.MarketAuthorization>> grant(
             @AuthenticationPrincipal SecurityPrincipal principal,
             @PathVariable @Pattern(regexp = "^mkt_[0-9a-f]{32}$") String marketRef,
             @RequestHeader("Idempotency-Key") String idempotencyKey,
@@ -47,11 +45,11 @@ public class MarketAuthorizationController {
                 SecurityPrincipalSupport.require(principal), marketRef, request, idempotencyKey);
         return ResponseEntity.status(201)
                 .header("Idempotency-Replayed", Boolean.toString(result.replayed()))
-                .body(ApiResponse.of(result.data()));
+                .body(Result.success(result.data()));
     }
 
     @PostMapping("/{authorizationRef}/revoke")
-    public ResponseEntity<ApiResponse<MarketViews.MarketAuthorization>> revoke(
+    public ResponseEntity<Result<MarketViews.MarketAuthorization>> revoke(
             @AuthenticationPrincipal SecurityPrincipal principal,
             @PathVariable @Pattern(regexp = "^mkt_[0-9a-f]{32}$") String marketRef,
             @PathVariable @Pattern(regexp = "^authz_[0-9a-f]{32}$") String authorizationRef,
@@ -62,7 +60,7 @@ public class MarketAuthorizationController {
                 idempotencyKey);
         return ResponseEntity.ok()
                 .header("Idempotency-Replayed", Boolean.toString(result.replayed()))
-                .body(ApiResponse.of(result.data()));
+                .body(Result.success(result.data()));
     }
 
     private MarketAuthorizationService service() {

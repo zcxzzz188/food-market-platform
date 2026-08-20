@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.zcx.mapper.market.MarketLifecycleHistoryMapper">
+    <insert id="insert">
+        INSERT INTO food_market_lifecycle_history (
+            history_ref, market_ref, transition_code, from_lifecycle_status, to_lifecycle_status,
+            from_application_status, to_application_status, reason_code, reason_text,
+            actor_account_ref, occurred_at, version, audit_ref
+        ) VALUES (
+            #{historyRef}, #{marketRef}, #{transitionCode}, #{fromLifecycleStatus}, #{toLifecycleStatus},
+            #{fromApplicationStatus}, #{toApplicationStatus}, #{reasonCode}, #{reasonText},
+            #{actorAccountRef}, #{occurredAt}, #{version}, #{auditRef}
+        )
+    </insert>
+</mapper>

@@ -1,6 +1,6 @@
 package com.zcx.service.notice;
 
-import com.zcx.common.api.PageResponse;
+import com.zcx.domain.dto.notice.TodoQueryDTO;
 import com.zcx.domain.vo.audit.AuditViews;
 import com.zcx.domain.vo.market.MarketViews;
 import com.zcx.domain.vo.notice.NoticeViews;
@@ -10,10 +10,7 @@ import com.zcx.security.SecurityPrincipal;
 /** 关键责任待办查询、同事务创建和处理标记。 */
 public interface TodoService {
 
-    PageResponse<NoticeViews.TodoItem> list(SecurityPrincipal principal,
-                                            String after,
-                                            Integer size,
-                                            String state);
+    NoticeViews.TodoListVO list(SecurityPrincipal principal, TodoQueryDTO query);
 
     NoticeViews.TodoItem acknowledge(SecurityPrincipal principal,
                                      String todoRef,

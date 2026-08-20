@@ -544,3 +544,93 @@
 - SLICE_2_AUTHORIZED=NO；
 - OpenAPI：21 paths / 24 unique operations / 0 unresolved local refs；
 - 本轮未执行代码、迁移、构建、测试、启动或 Git 写操作。
+
+## Slice 1 两项正式合同缺口定向修订候选
+
+- 日期：2026-08-18。
+- 触发原因：Slice 1 后端独立审查结论为 `C/HOLD`；本记录只处理 `structuredFacts` 允许键注册表和 `CORRECTION_REQUIRED` 审核闭环，不重新设计 Slice 1，不修改代码。
+- 修改文件：仅 `架构与详细设计/docs/SLICE-1-实施设计包.md` 与本 `WORK-RESULT.md`；未修改上位需求、ARCHITECTURE、DATABASE、API、SECURITY、前端、V1/V2、Slice 0 或基础设施。
+- `structuredFacts`：在 Slice 1 §5.3.1 增加基于 02A 直接语义的十个封闭 canonical key；明确材料适用性、类型、键级必填边界、数量/长度、重复、大小写、空键、未知键和不适用材料键处理。未知键改为一律拒绝；未直接由 02A 支持的宽泛语义不注册。
+- `CORRECTION_REQUIRED`：在既有 `decideOrganizerCertification` request/decision semantics 内增加非最终审核决定；明确前置状态、`IN_REVIEW -> CORRECTION_REQUIRED` 迁移、补正理由、待办/通知/审计、幂等、并发以及既有 correction submission 回到 `CORRECTION/IN_REVIEW` 的闭环。未新增 operation、角色或业务状态，OpenAPI 仍为 21 paths / 24 unique operations。
+- 数据库/OpenAPI设计片段同步：`decision_code` 扩至可容纳 `CORRECTION_REQUIRED`，check 与内嵌 OpenAPI decision enum 同步；未修改任何实际迁移或后端 OpenAPI 文件。
+- 既有业务边界：`currentEffectStatus` 与处理进度继续分离；MAT-ORG-001—003、组织/市集范围、Slice 0 冻结合同、前端/Slice 2 未授权边界均未改变。
+- `DESIGN_REVISION_STATUS=CANDIDATE_NOT_FORMALLY_APPROVED`；本记录不构成正式批准、BACKEND_APPROVAL 或 API freeze。
+- Git 写操作=NONE；代码修改=NONE。
+- 本记录位于 `WORK-RESULT.md` 真实 EOF；本文件最终自引用 SHA-256 不写入正文，外部最终核验结果另行报告。
+
+## Slice 1 B 定向修订记录：关闭 stale 伪代码与治理状态
+
+- 日期：2026-08-18。
+- Chat 文件级独立复核结论：B；本轮不重新设计、不修改已通过的 structuredFacts 十键封闭注册表、`CORRECTION_REQUIRED` 三值合同、DDL、内嵌 OpenAPI 或 21 paths / 24 operations / 24 unique operationIds / 0 unresolved refs。
+- `DEFECT-01=CLOSED`：仅修订 Slice 1 §13.2 平台人工结论/失效伪代码，明确 `CORRECTION_REQUIRED` 只进入案件/处理进度补正状态并保留当前认证效力、认证引用和有效期；`APPROVED`、`REJECTED` 保持既有分支；不增加第四种 decision。
+- `DEFECT-02=CLOSED`：仅修订当前文件顶部元数据、§19/`FORMAL_APPROVAL_STATUS` 和当前候选状态说明；2026-08-16 的 A/PASS/FROZEN 与后端实施授权保留为历史基线，当前候选改为待 Chat 独立重新审查/批准，不产生新的后端实施授权。
+- 其他 Slice 1 正文未修改；未修改代码、实际 backend OpenAPI、V1/V2/V3、前端、上位正式文件、Slice 0 或执行任何 Git 写操作。
+- 本记录位于 `WORK-RESULT.md` 真实 EOF；本文件最终自引用 SHA-256 不写入正文，外部最终核验结果另行报告。
+
+## Slice 1 两项合同缺口修订正式重新批准落盘
+
+- 日期：2026-08-18。
+- Chat 独立审查：`A`。
+- `DESIGN_APPROVAL=PASS`；`DESIGN_FREEZE=PASS`；当前 Slice 1 设计状态为 `FORMALLY_APPROVED_AND_FROZEN`。
+- structuredFacts 十键封闭注册表：`PASS`。
+- `CORRECTION_REQUIRED` 正式业务合同、DDL、内嵌 OpenAPI 三值枚举：`PASS`。
+- stale pseudocode：`CLOSED`；stale governance status：`CLOSED`。
+- OpenAPI：21 paths / 24 operations / 24 unique operationIds / 0 unresolved refs。
+- `OWNED_DEFECT=NONE`；`CONTRACT_DEVIATION=NONE`；`DESIGN_CONTRACT_GAP=NONE`；`BLOCKER=NONE`。
+- `BACKEND_IMPLEMENTATION_AUTHORIZED=YES`；`FRONTEND_IMPLEMENTATION_AUTHORIZED=NO`；`SLICE_2_AUTHORIZED=NO`。
+- 本轮仅执行正式批准治理元数据和本记录落盘；技术设计正文未修改。
+- Git 写操作=NONE；未修改代码、实际 backend OpenAPI、V1/V2/V3、前端、上位正式文件或 Slice 0。
+- 本记录位于 `WORK-RESULT.md` 真实 EOF；本文件最终自引用 SHA-256 不写入正文，外部最终核验结果另行报告。
+
+## Slice 1 正式批准落盘一致性修正
+
+- Chat 正式落盘复核：`B`；仅发现并关闭 stale BLOCKERS 治理状态：`FORMAL_REAPPROVAL_PENDING` -> `NONE`。
+- `TECHNICAL_DESIGN_SEMANTICS_CHANGED=NO`；`OWNED_DEFECT=NONE`；`CONTRACT_DEVIATION=NONE`；`BLOCKER=NONE`。
+- `BACKEND_IMPLEMENTATION_AUTHORIZED=YES`；`FRONTEND_IMPLEMENTATION_AUTHORIZED=NO`；`SLICE_2_AUTHORIZED=NO`。
+- Git 写操作=NONE。
+
+## Java 企业代码风格正式采用与统一 API 合同变更候选编制
+
+- 日期：2026-08-19。
+- `RECOVERY_INPUT_ACCEPTED=YES`；`FORMAL_INPUT_FILES_MISSING=CLOSED`。
+- `OLD_FORMAL_BASELINE`：`JAVA-CODING-STANDARD.md` 为 2026-08-12 已正式批准的真实 Java 编码规范旧基线，恢复输入 SHA-256=`4A6CA9D07CF625DAB05D7C38ABBF6AA0D40CF2F42BA46B99D015D845D3166588`、字节=`54580`。
+- `AUXILIARY_DECISION_INPUT`：`JAVA-CODING-STANDARD-DECISIONS.md` 为旧正式标准引用的完整负责人决策输入，恢复输入 SHA-256=`B2A64608DA7E741104DA71D649CDCF29591D5BBFA2AB520EC5664FA939C9D046`、字节=`79135`；它不是独立正式技术规范。
+- `NEW_CHANGE_CANDIDATE`：以旧正式基线受控修订 Java 标准，以辅助决策输入受控记录 DEC-01—DEC-12，并定向同步 `API.md`、Slice 0、Slice 1 的统一响应、错误码、HTTP 状态、请求标识、分页和 OpenAPI 后续同步合同。
+- 候选统一合同：常规 JSON 使用 `Result<T>`（`Integer code`、`String msg`、`T data`）；成功体码 200；失败保留真实 HTTP 状态，六位 `HHHSSS` 整数错误码前三位等于 HTTP 错误状态；成功/失败/特殊响应均返回响应头 `X-Request-Id`，响应体不含 `requestId`。
+- 候选分页合同：PageHelper 实现数据库分页，API 参数 `pageNum/pageSize` 默认 1/10、`pageSize` 最大 100；返回业务专属列表 VO 的 `records/total/pageNum/pageSize/pages`，不暴露框架或通用分页包络；同一查询不叠加 MyBatis-Plus 分页拦截器。
+- 候选工程表达：DTO/VO 大写命名；Controller 薄层并默认 `@Resource` 注入；`XxxService/XxxServiceImpl`；事务位于 Service，多写事务默认 `rollbackFor = Exception.class`；普通安全同名映射才可使用 Hutool `BeanUtil`，依赖状态仍待实现前核验且本轮不改 `pom.xml`；统一 `java.time`、`code/desc` 枚举、`BusinessException/ErrorCode/GlobalExceptionHandler`、`@Slf4j` 中文参数化日志。
+- `CURRENT_CHANGE_STATUS=WAITING_FOR_CHAT_INDEPENDENT_REVIEW`；`CURRENT_CHANGE_APPROVAL=NOT_GRANTED`；`CURRENT_CHANGE_FREEZE=NOT_GRANTED`；`OPEN_DECISIONS=NONE`。本记录不构成正式批准、冻结或实现授权。
+- 旧正式批准历史完整保留；未修改业务语义、安全边界、数据库、Java/XML/SQL/Flyway、`pom.xml`、前端或实际 OpenAPI 实现。候选获批后仍须单独同步、生成和校验实际 OpenAPI。
+- `FILES_MODIFIED` 仅限 `JAVA-CODING-STANDARD.md`、`JAVA-CODING-STANDARD-DECISIONS.md`、`架构与详细设计/docs/API.md`、`架构与详细设计/docs/SLICE-0-实施设计包.md`、`架构与详细设计/docs/SLICE-1-实施设计包.md`、`架构与详细设计/docs/WORK-RESULT.md`。
+- `CODE_CHANGED=NO`；`DATABASE_CHANGED=NO`；`OPENAPI_IMPLEMENTATION_CHANGED=NO`；`GIT_WRITE=NONE`。
+- 本记录位于 `WORK-RESULT.md` 真实 EOF；本文件最终自引用 SHA-256 不写入正文，外部最终核验结果另行报告。
+
+## Java 风格与统一 API 合同候选 Chat B 级定向修订
+
+- 日期：2026-08-19。
+- `CHAT_INDEPENDENT_REVIEW=B`；`FORMAL_APPROVAL=HOLD`；主体设计、DEC-01—DEC-12、`Result<T>`、六位 `HHHSSS` 错误码、真实 HTTP 状态、`X-Request-Id` 目标合同和 `pageNum/pageSize` 目标合同不重新设计。
+- `OWNED_DEFECT_COUNT=3`。
+- `DEFECT-01=CLOSED`：Slice 0 错误响应继续统一为 `Result<Void>` 且 `data: null`；并发冲突不通过错误 body 返回当前对象、版本或详情，授权调用方通过已有受授权查询接口重新读取；未新增响应头、字段、endpoint 或业务合同，`409 CONCURRENCY_CONFLICT` 语义未改变。
+- `DEFECT-02=CLOSED`：仅修正 Slice 1 `OLD_FORMAL_BASELINE` 历史 YAML 之外的活动正文，将残留游标分页、正文 `requestId` 返回/自检和兼容规则收口到 `pageNum/pageSize`、`Result<PublicMarketListVO>`、`X-Request-Id` response header 及 Freeze 前受控显式例外；租户隔离、公开八字段 allowlist、PUBLISHED 范围、稳定排序和私有信息隐藏未改变。
+- `DEFECT-03=CLOSED`：保留 `### 10.3 OLD_FORMAL_BASELINE：OpenAPI 文档（历史保留）` 的含义和内容，后续自检章节顺延为 `### 10.4 OpenAPI 候选自检要求`。
+- `OLD_FORMAL_YAML_PRESERVED=YES`；旧 OpenAPI YAML 仍是历史正式证据，本轮未修改实际 OpenAPI。
+- `JAVA_STANDARD_CHANGED=NO`；`DECISIONS_CHANGED=NO`；`API_MD_CHANGED=NO`。
+- `CODE_CHANGED=NO`；`OPENAPI_IMPLEMENTATION_CHANGED=NO`；`BUSINESS_SEMANTICS_CHANGED=NO`；`SECURITY_BOUNDARY_CHANGED=NO`；`DATABASE_CHANGED=NO`。
+- `CURRENT_CHANGE_STATUS=WAITING_FOR_CHAT_FINAL_REVIEW`；本记录不构成正式批准或冻结。
+- `GIT_WRITE=NONE`。
+- 本记录位于 `WORK-RESULT.md` 真实 EOF；本文件最终自引用 SHA-256 不写入正文，外部最终核验结果另行报告。
+
+## Java 企业代码风格与统一 API 合同正式批准/冻结落盘
+
+- 日期：2026-08-19。
+- `CHAT_INDEPENDENT_REVIEW=A`；`FORMAL_APPROVAL=PASS`；`FORMAL_FREEZE=PASS`。
+- `JAVA_STANDARD=FORMALLY_APPROVED_AND_FROZEN`；第 22 节企业代码表达与统一 API 合同成为当前正式规则，2026-08-12 `OLD_FORMAL_BASELINE` 批准历史完整保留。
+- `DEC_01_TO_DEC_12=FORMALLY_ADOPTED`；`JAVA-CODING-STANDARD-DECISIONS.md` 继续仅作为辅助负责人决策输入，不提升为独立正式规范。
+- `API_CONTRACT_CHANGE=FORMALLY_APPROVED_AND_FROZEN`；`Result<T>`、六位 `HHHSSS` 整数错误码、真实 HTTP 状态、`X-Request-Id` response header 和 `pageNum/pageSize` 分页合同正式生效。
+- `SLICE0_CONTRACT_SYNC=FORMALLY_APPROVED_AND_FROZEN`；`SLICE1_CONTRACT_SYNC=FORMALLY_APPROVED_AND_FROZEN`；两个 Slice 的 `OLD_FORMAL_BASELINE` 历史记录与旧历史 YAML 原样保留。
+- `OPENAPI_IMPLEMENTATION_CHANGED=NO`；`OPENAPI_FUTURE_SYNC_REQUIRED=YES`；后续代码与实际 OpenAPI 必须按新的正式合同单独实施并验证。
+- `CODE_CHANGED=NO`；`DATABASE_CHANGED=NO`；`BUSINESS_SEMANTICS_CHANGED=NO`；`SECURITY_BOUNDARY_CHANGED=NO`。
+- `OWNED_DEFECT=NONE`；`CONTRACT_DEVIATION=NONE`；`BLOCKER=NONE`。
+- 本轮仅修改六份允许文件的正式治理状态并在本文件真实 EOF 追加本记录；未修改 Java、XML、SQL、Flyway、`pom.xml`、实际 OpenAPI、前端或数据库。
+- `GIT_WRITE=NONE`。
+- 本记录位于 `WORK-RESULT.md` 真实 EOF；本文件最终自引用 SHA-256 不写入正文，外部最终核验结果另行报告。

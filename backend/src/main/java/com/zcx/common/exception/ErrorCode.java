@@ -1,0 +1,80 @@
+package com.zcx.common.exception;
+
+import org.springframework.http.HttpStatus;
+
+/** 稳定的六位错误码注册表；前三位必须与 HTTP 状态一致。 */
+public enum ErrorCode {
+    VALIDATION_FAILED(400001, HttpStatus.BAD_REQUEST, "请求参数无效。"),
+    INVALID_QUERY(400002, HttpStatus.BAD_REQUEST, "查询参数无效。"),
+
+    UNAUTHENTICATED(401001, HttpStatus.UNAUTHORIZED, "身份验证失败。"),
+    AUTHENTICATION_FAILED(401002, HttpStatus.UNAUTHORIZED, "认证失败。"),
+    REFRESH_REJECTED(401003, HttpStatus.UNAUTHORIZED, "刷新凭据不可用。"),
+
+    FORBIDDEN(403001, HttpStatus.FORBIDDEN, "无权执行该操作。"),
+    SCOPE_DENIED(403002, HttpStatus.FORBIDDEN, "无权访问该业务范围。"),
+    CSRF_REJECTED(403003, HttpStatus.FORBIDDEN, "请求校验失败。"),
+
+    FORBIDDEN_OR_NOT_FOUND(404001, HttpStatus.NOT_FOUND, "目标不可访问。"),
+    NOT_FOUND_OR_NOT_PUBLIC(404002, HttpStatus.NOT_FOUND, "目标不存在或未公开。"),
+
+    CONCURRENCY_CONFLICT(409001, HttpStatus.CONFLICT, "数据已变化，请重新读取后重试。"),
+    IDEMPOTENCY_KEY_CONFLICT(409002, HttpStatus.CONFLICT, "幂等键已用于不同请求。"),
+    CONFLICT(409003, HttpStatus.CONFLICT, "操作冲突，请重新读取后重试。"),
+    CONTEXT_UNAVAILABLE(409004, HttpStatus.CONFLICT, "当前身份范围不可用。"),
+    CERTIFICATION_CASE_ALREADY_IN_REVIEW(409005, HttpStatus.CONFLICT, "认证案件已进入审核。"),
+    MATERIAL_VERSION_CONFLICT(409006, HttpStatus.CONFLICT, "材料版本冲突。"),
+
+    REVIEWER_NOT_AUTHORIZED(422001, HttpStatus.UNPROCESSABLE_ENTITY, "被指定人员不满足当前责任条件。"),
+    ACTIVITY_NOT_ELIGIBLE(422002, HttpStatus.UNPROCESSABLE_ENTITY, "当前市集不满足操作条件。"),
+    REVIEWER_NOT_CURRENT(422003, HttpStatus.UNPROCESSABLE_ENTITY, "当前审核责任人已失效。"),
+    CERTIFICATION_CASE_NOT_DECIDABLE(422004, HttpStatus.UNPROCESSABLE_ENTITY, "认证案件当前不可形成结论。"),
+    CERTIFICATION_CORRECTION_NOT_ALLOWED(422005, HttpStatus.UNPROCESSABLE_ENTITY, "当前不允许补正提交。"),
+    CERTIFICATION_FIRST_SUBMISSION_NOT_ALLOWED(422006, HttpStatus.UNPROCESSABLE_ENTITY, "当前不允许首次提交。"),
+    CERTIFICATION_NORMAL_UPDATE_NOT_ALLOWED(422007, HttpStatus.UNPROCESSABLE_ENTITY, "当前不允许正常更新。"),
+    CERTIFICATION_NOT_VALID_FOR_INVALIDATION(422008, HttpStatus.UNPROCESSABLE_ENTITY, "当前认证效力不可失效。"),
+    CERTIFICATION_REAUTHENTICATION_NOT_ALLOWED(422009, HttpStatus.UNPROCESSABLE_ENTITY, "当前不允许重新认证。"),
+    MARKET_APPLICATION_OPEN_NOT_ALLOWED(422010, HttpStatus.UNPROCESSABLE_ENTITY, "当前不允许开放申请。"),
+    MARKET_APPLICATION_STOP_NOT_ALLOWED(422011, HttpStatus.UNPROCESSABLE_ENTITY, "当前不允许停止申请。"),
+    MARKET_CANCEL_NOT_ALLOWED(422012, HttpStatus.UNPROCESSABLE_ENTITY, "当前不允许取消市集。"),
+    MARKET_CONFIGURATION_NOT_EDITABLE(422013, HttpStatus.UNPROCESSABLE_ENTITY, "当前市集配置不可编辑。"),
+    MARKET_FACT_END_NOT_ALLOWED(422014, HttpStatus.UNPROCESSABLE_ENTITY, "当前不允许形成事实结束。"),
+    MARKET_PUBLICATION_NOT_ALLOWED(422015, HttpStatus.UNPROCESSABLE_ENTITY, "当前不允许变更公开状态。"),
+    MARKET_READY_TO_START_NOT_ALLOWED(422016, HttpStatus.UNPROCESSABLE_ENTITY, "当前不允许标记待开始。"),
+    MARKET_START_NOT_ALLOWED(422017, HttpStatus.UNPROCESSABLE_ENTITY, "当前不允许形成事实开始。"),
+    MARKET_TERMINATE_NOT_ALLOWED(422018, HttpStatus.UNPROCESSABLE_ENTITY, "当前不允许终止市集。"),
+    MARKET_WITHDRAW_NOT_ALLOWED(422019, HttpStatus.UNPROCESSABLE_ENTITY, "当前不允许撤回市集。"),
+    ORGANIZER_CERTIFICATION_NOT_APPROVED(422020, HttpStatus.UNPROCESSABLE_ENTITY, "主办组织认证未通过。"),
+
+    INTERNAL_ERROR(500001, HttpStatus.INTERNAL_SERVER_ERROR, "系统暂不可用。"),
+
+    DEPENDENCY_UNAVAILABLE(503001, HttpStatus.SERVICE_UNAVAILABLE, "依赖服务暂不可用。"),
+    REQUIRED_TODO_UNAVAILABLE(503002, HttpStatus.SERVICE_UNAVAILABLE, "关键责任待办暂不可用。"),
+    MATERIAL_OBJECT_UNAVAILABLE(503003, HttpStatus.SERVICE_UNAVAILABLE, "材料对象暂不可用。"),
+    MATERIAL_ACCESS_AUDIT_UNAVAILABLE(503004, HttpStatus.SERVICE_UNAVAILABLE, "材料访问审计暂不可用。");
+
+    private final Integer code;
+    private final HttpStatus httpStatus;
+    private final String defaultMsg;
+
+    ErrorCode(Integer code, HttpStatus httpStatus, String defaultMsg) {
+        if (code / 1000 != httpStatus.value()) {
+            throw new IllegalArgumentException("错误码前缀必须匹配 HTTP 状态：" + code);
+        }
+        this.code = code;
+        this.httpStatus = httpStatus;
+        this.defaultMsg = defaultMsg;
+    }
+
+    public Integer getCode() {
+        return code;
+    }
+
+    public HttpStatus getHttpStatus() {
+        return httpStatus;
+    }
+
+    public String getDefaultMsg() {
+        return defaultMsg;
+    }
+}

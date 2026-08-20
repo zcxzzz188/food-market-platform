@@ -1,6 +1,6 @@
 package com.zcx.service.organization;
 
-import com.zcx.common.api.PageResponse;
+import com.zcx.domain.dto.organization.OrganizerMemberQueryDTO;
 import com.zcx.domain.dto.organization.GrantMemberRequest;
 import com.zcx.domain.dto.common.RevokeRequest;
 import com.zcx.domain.vo.audit.AuditViews;
@@ -13,10 +13,9 @@ import com.zcx.service.ServiceResult;
 /** 组织管理员在当前组织内建立、撤回和查询成员关系。 */
 public interface OrganizerMemberService {
 
-    PageResponse<OrganizationViews.OrganizerMember> list(SecurityPrincipal principal,
+    OrganizationViews.OrganizerMemberListVO list(SecurityPrincipal principal,
                                                    String organizerRef,
-                                                   String after,
-                                                   Integer size);
+                                                   OrganizerMemberQueryDTO query);
 
     ServiceResult<OrganizationViews.OrganizerMember> grant(SecurityPrincipal principal,
                                                       String organizerRef,

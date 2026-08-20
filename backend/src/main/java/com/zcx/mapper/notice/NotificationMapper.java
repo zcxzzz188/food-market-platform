@@ -16,7 +16,5 @@ public interface NotificationMapper extends BaseMapper<Notification> {
                                       @Param("organizerId") Long organizerId,
                                       @Param("platformOnly") boolean platformOnly,
                                       @Param("unread") Boolean unread,
-                                      @Param("afterId") Long afterId,
-                                      @Param("now") LocalDateTime now,
-                                      @Param("limit") int limit);
+                                      @Param("now") LocalDateTime now);
 }

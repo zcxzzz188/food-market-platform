@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.zcx.mapper.market.MarketApplicationPolicyMapper">
+    <select id="selectByMarketRef" resultType="com.zcx.domain.entity.market.MarketApplicationPolicy">
+        SELECT policy_ref, market_ref, condition_codes, material_category_codes,
+               policy_version, updated_by_account_ref, updated_at
+        FROM food_market_application_policy
+        WHERE market_ref = #{marketRef}
+        LIMIT 1
+    </select>
+
+    <insert id="insert">
+        INSERT INTO food_market_application_policy (
+            policy_ref, market_ref, condition_codes, material_category_codes,
+            policy_version, updated_by_account_ref, updated_at
+        ) VALUES (
+            #{policyRef}, #{marketRef}, #{conditionCodes}, #{materialCategoryCodes},
+            #{policyVersion}, #{updatedByAccountRef}, #{updatedAt}
+        )
+    </insert>
+
+    <update id="update">
+        UPDATE food_market_application_policy
+        SET condition_codes = #{item.conditionCodes},
+            material_category_codes = #{item.materialCategoryCodes},
+            policy_version = #{item.policyVersion},
+            updated_by_account_ref = #{item.updatedByAccountRef},
+            updated_at = #{item.updatedAt}
+        WHERE market_ref = #{item.marketRef}
+          AND policy_version = #{expectedVersion}
+    </update>
+</mapper>

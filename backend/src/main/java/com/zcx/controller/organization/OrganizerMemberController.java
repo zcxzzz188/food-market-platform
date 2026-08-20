@@ -1,9 +1,9 @@
 package com.zcx.controller.organization;
 
-import com.zcx.common.api.ApiResponse;
-import com.zcx.common.api.PageResponse;
+import com.zcx.common.api.Result;
 import com.zcx.common.exception.ApiExceptions;
 import com.zcx.domain.dto.organization.GrantMemberRequest;
+import com.zcx.domain.dto.organization.OrganizerMemberQueryDTO;
 import com.zcx.domain.dto.common.RevokeRequest;
 import com.zcx.domain.vo.audit.AuditViews;
 import com.zcx.domain.vo.market.MarketViews;
@@ -13,6 +13,7 @@ import com.zcx.security.SecurityPrincipal;
 import com.zcx.security.SecurityPrincipalSupport;
 import com.zcx.service.organization.OrganizerMemberService;
 import com.zcx.service.ServiceResult;
+import jakarta.annotation.Resource;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Positive;
@@ -38,23 +39,19 @@ public class OrganizerMemberController {
 
     private static final String REF = "^[a-z][a-z0-9]*_[0-9a-f]{32}$";
 
-    private final ObjectProvider<OrganizerMemberService> organizerMemberService;
-
-    public OrganizerMemberController(ObjectProvider<OrganizerMemberService> organizerMemberService) {
-        this.organizerMemberService = organizerMemberService;
-    }
+    @Resource
+    private ObjectProvider<OrganizerMemberService> organizerMemberService;
 
     @GetMapping
-    public PageResponse<OrganizationViews.OrganizerMember> list(
+    public Result<OrganizationViews.OrganizerMemberListVO> list(
             @AuthenticationPrincipal SecurityPrincipal principal,
             @PathVariable @Pattern(regexp = "^org_[0-9a-f]{32}$") String organizerRef,
-            @RequestParam(name = "page[after]", required = false) String after,
-            @RequestParam(name = "page[size]", required = false) Integer size) {
-        return service().list(SecurityPrincipalSupport.require(principal), organizerRef, after, size);
+            @Valid OrganizerMemberQueryDTO query) {
+        return Result.success(service().list(SecurityPrincipalSupport.require(principal), organizerRef, query));
     }
 
     @PostMapping
-    public ResponseEntity<ApiResponse<OrganizationViews.OrganizerMember>> grant(
+    public ResponseEntity<Result<OrganizationViews.OrganizerMember>> grant(
             @AuthenticationPrincipal SecurityPrincipal principal,
             @PathVariable @Pattern(regexp = "^org_[0-9a-f]{32}$") String organizerRef,
             @RequestHeader("Idempotency-Key") String idempotencyKey,
@@ -63,11 +60,11 @@ public class OrganizerMemberController {
                 SecurityPrincipalSupport.require(principal), organizerRef, request, idempotencyKey);
         return ResponseEntity.status(201)
                 .header("Idempotency-Replayed", Boolean.toString(result.replayed()))
-                .body(ApiResponse.of(result.data()));
+                .body(Result.success(result.data()));
     }
 
     @PostMapping("/{memberRef}/revoke")
-    public ResponseEntity<ApiResponse<OrganizationViews.OrganizerMember>> revoke(
+    public ResponseEntity<Result<OrganizationViews.OrganizerMember>> revoke(
             @AuthenticationPrincipal SecurityPrincipal principal,
             @PathVariable @Pattern(regexp = "^org_[0-9a-f]{32}$") String organizerRef,
             @PathVariable @Pattern(regexp = "^mem_[0-9a-f]{32}$") String memberRef,
@@ -77,7 +74,7 @@ public class OrganizerMemberController {
                 SecurityPrincipalSupport.require(principal), organizerRef, memberRef, request, idempotencyKey);
         return ResponseEntity.ok()
                 .header("Idempotency-Replayed", Boolean.toString(result.replayed()))
-                .body(ApiResponse.of(result.data()));
+                .body(Result.success(result.data()));
     }
 
     private OrganizerMemberService service() {

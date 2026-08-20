@@ -72,9 +72,7 @@
         INNER JOIN organizer o ON o.organizer_id = m.organizer_id
         INNER JOIN user_account a ON a.account_id = m.account_id
         WHERE m.organizer_id = #{organizerId}
-          AND (#{afterId} IS NULL OR m.organizer_member_id &gt; #{afterId})
         ORDER BY m.organizer_member_id
-        LIMIT #{limit}
     </select>
 
     <select id="selectByRefAndOrganizerForUpdate" resultType="com.zcx.domain.entity.organization.OrganizerMember">

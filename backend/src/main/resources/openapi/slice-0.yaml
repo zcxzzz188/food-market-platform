@@ -49,7 +49,7 @@ paths:
       responses:
         '204':
           description: 会话已退出且 Refresh/CSRF Cookie 已清除
-          headers: {Idempotency-Replayed: {$ref: '#/components/headers/IdempotencyReplayed'}}
+          headers: {X-Request-Id: {$ref: '#/components/headers/RequestId'}, Idempotency-Replayed: {$ref: '#/components/headers/IdempotencyReplayed'}}
         '401': {$ref: '#/components/responses/RefreshRejected'}
         '403': {$ref: '#/components/responses/CsrfRejected'}
   /me/context:
@@ -66,7 +66,7 @@ paths:
       tags: [ORG-STAFF, TENANT]
       operationId: listOrganizerMembers
       parameters:
-        - {$ref: '#/components/parameters/PageAfter'}
+        - {$ref: '#/components/parameters/PageNum'}
         - {$ref: '#/components/parameters/PageSize'}
       responses:
         '200': {$ref: '#/components/responses/MemberList'}
@@ -173,7 +173,7 @@ paths:
       tags: [ORG-STAFF, TENANT, AUDIT]
       operationId: getOrganizerMemberHistory
       parameters:
-        - {$ref: '#/components/parameters/PageAfter'}
+        - {$ref: '#/components/parameters/PageNum'}
         - {$ref: '#/components/parameters/PageSize'}
         - {$ref: '#/components/parameters/HistoryFrom'}
         - {$ref: '#/components/parameters/HistoryTo'}
@@ -192,7 +192,7 @@ paths:
       tags: [ORG-STAFF, TENANT, AUDIT]
       operationId: getMarketAuthorizationHistory
       parameters:
-        - {$ref: '#/components/parameters/PageAfter'}
+        - {$ref: '#/components/parameters/PageNum'}
         - {$ref: '#/components/parameters/PageSize'}
         - {$ref: '#/components/parameters/HistoryFrom'}
         - {$ref: '#/components/parameters/HistoryTo'}
@@ -211,7 +211,7 @@ paths:
       tags: [ORG-STAFF, TENANT, AUDIT]
       operationId: getReviewerAssignmentHistory
       parameters:
-        - {$ref: '#/components/parameters/PageAfter'}
+        - {$ref: '#/components/parameters/PageNum'}
         - {$ref: '#/components/parameters/PageSize'}
         - {$ref: '#/components/parameters/HistoryFrom'}
         - {$ref: '#/components/parameters/HistoryTo'}
@@ -227,7 +227,7 @@ paths:
       tags: [NOTICE, TENANT]
       operationId: listMyNotifications
       parameters:
-        - {$ref: '#/components/parameters/PageAfter'}
+        - {$ref: '#/components/parameters/PageNum'}
         - {$ref: '#/components/parameters/PageSize'}
         - {name: unread, in: query, schema: {type: boolean}}
       responses:
@@ -239,7 +239,7 @@ paths:
       tags: [NOTICE, TENANT]
       operationId: listMyTodos
       parameters:
-        - {$ref: '#/components/parameters/PageAfter'}
+        - {$ref: '#/components/parameters/PageNum'}
         - {$ref: '#/components/parameters/PageSize'}
         - {name: state, in: query, schema: {$ref: '#/components/schemas/TodoState'}}
       responses:
@@ -280,14 +280,18 @@ components:
     AuthorizationRef: {name: authorizationRef, in: path, required: true, schema: {$ref: '#/components/schemas/ExternalRef'}}
     AssignmentRef: {name: assignmentRef, in: path, required: true, schema: {$ref: '#/components/schemas/ExternalRef'}}
     TodoRef: {name: todoRef, in: path, required: true, schema: {$ref: '#/components/schemas/ExternalRef'}}
-    PageAfter: {name: 'page[after]', in: query, schema: {type: string, maxLength: 256}}
-    PageSize: {name: 'page[size]', in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 20}}
+    PageNum: {name: pageNum, in: query, schema: {type: integer, minimum: 1, default: 1}}
+    PageSize: {name: pageSize, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 10}}
     IdempotencyKey: {name: Idempotency-Key, in: header, required: true, schema: {type: string, minLength: 1, maxLength: 128}}
     CsrfToken: {name: X-CSRF-Token, in: header, required: true, schema: {type: string, minLength: 16, maxLength: 256}}
     HistoryFrom: {name: from, in: query, schema: {type: string, format: date-time}}
     HistoryTo: {name: to, in: query, schema: {type: string, format: date-time}}
     HistoryAction: {name: action, in: query, schema: {type: string, maxLength: 64, pattern: '^[A-Z][A-Z0-9_]{0,63}$'}}
   headers:
+    RequestId:
+      description: 请求关联标识；响应体不重复携带该字段。
+      required: true
+      schema: {type: string, minLength: 1, maxLength: 128}
     IdempotencyReplayed:
       description: 是否从七日 MySQL 幂等窗口回放。
       schema: {type: string, enum: ['true', 'false']}
@@ -437,112 +441,131 @@ components:
         actorRole: {type: [string, 'null']}
         reasonCode: {type: [string, 'null']}
         occurredAt: {type: string, format: date-time}
-    Page:
-      type: object
-      required: [size]
-      properties:
-        nextAfter: {type: [string, 'null'], maxLength: 256}
-        size: {type: integer, minimum: 0, maximum: 100}
     Error:
       type: object
-      required: [code, message, requestId]
+      additionalProperties: false
+      required: [code, msg, data]
       properties:
-        code: {type: string}
-        message: {type: string}
-        requestId: {type: string}
-        fieldErrors: {type: array, items: {type: object}}
+        code: {type: integer, minimum: 400000, maximum: 599999}
+        msg: {type: string}
+        data: {type: 'null'}
     LoginResponse:
       type: object
-      required: [data, requestId]
-      properties:
-        data: {$ref: '#/components/schemas/AccessToken'}
-        requestId: {type: string}
+      additionalProperties: false
+      required: [code, msg, data]
+      properties: {code: {type: integer, const: 200}, msg: {type: string}, data: {$ref: '#/components/schemas/AccessToken'}}
     RefreshResponse:
       type: object
-      required: [data, requestId]
-      properties:
-        data: {$ref: '#/components/schemas/AccessToken'}
-        requestId: {type: string}
+      additionalProperties: false
+      required: [code, msg, data]
+      properties: {code: {type: integer, const: 200}, msg: {type: string}, data: {$ref: '#/components/schemas/AccessToken'}}
     CurrentContextResponse:
       type: object
-      required: [data, requestId]
-      properties:
-        data: {$ref: '#/components/schemas/CurrentContext'}
-        requestId: {type: string}
+      additionalProperties: false
+      required: [code, msg, data]
+      properties: {code: {type: integer, const: 200}, msg: {type: string}, data: {$ref: '#/components/schemas/CurrentContext'}}
     MemberResponse:
       type: object
-      required: [data, requestId]
+      additionalProperties: false
+      required: [code, msg, data]
+      properties: {code: {type: integer, const: 200}, msg: {type: string}, data: {$ref: '#/components/schemas/OrganizerMember'}}
+    MemberListVO:
+      type: object
+      additionalProperties: false
+      required: [records, total, pageNum, pageSize, pages]
       properties:
-        data: {$ref: '#/components/schemas/OrganizerMember'}
-        requestId: {type: string}
+        records: {type: array, items: {$ref: '#/components/schemas/OrganizerMember'}}
+        total: {type: integer, format: int64, minimum: 0}
+        pageNum: {type: integer, minimum: 1}
+        pageSize: {type: integer, minimum: 1, maximum: 100}
+        pages: {type: integer, minimum: 0}
     MemberListResponse:
       type: object
-      required: [data, page, requestId]
-      properties:
-        data: {type: array, items: {$ref: '#/components/schemas/OrganizerMember'}}
-        page: {$ref: '#/components/schemas/Page'}
-        requestId: {type: string}
+      additionalProperties: false
+      required: [code, msg, data]
+      properties: {code: {type: integer, const: 200}, msg: {type: string}, data: {$ref: '#/components/schemas/MemberListVO'}}
     AuthorizationResponse:
       type: object
-      required: [data, requestId]
-      properties:
-        data: {$ref: '#/components/schemas/MarketAuthorization'}
-        requestId: {type: string}
+      additionalProperties: false
+      required: [code, msg, data]
+      properties: {code: {type: integer, const: 200}, msg: {type: string}, data: {$ref: '#/components/schemas/MarketAuthorization'}}
     ReviewerResponse:
       type: object
-      required: [data, requestId]
+      additionalProperties: false
+      required: [code, msg, data]
+      properties: {code: {type: integer, const: 200}, msg: {type: string}, data: {$ref: '#/components/schemas/ReviewerAssignment'}}
+    NotificationListVO:
+      type: object
+      additionalProperties: false
+      required: [records, total, pageNum, pageSize, pages]
       properties:
-        data: {$ref: '#/components/schemas/ReviewerAssignment'}
-        requestId: {type: string}
+        records: {type: array, items: {$ref: '#/components/schemas/Notification'}}
+        total: {type: integer, format: int64, minimum: 0}
+        pageNum: {type: integer, minimum: 1}
+        pageSize: {type: integer, minimum: 1, maximum: 100}
+        pages: {type: integer, minimum: 0}
     NotificationListResponse:
       type: object
-      required: [data, page, requestId]
-      properties:
-        data: {type: array, items: {$ref: '#/components/schemas/Notification'}}
-        page: {$ref: '#/components/schemas/Page'}
-        requestId: {type: string}
+      additionalProperties: false
+      required: [code, msg, data]
+      properties: {code: {type: integer, const: 200}, msg: {type: string}, data: {$ref: '#/components/schemas/NotificationListVO'}}
     TodoResponse:
       type: object
-      required: [data, requestId]
+      additionalProperties: false
+      required: [code, msg, data]
+      properties: {code: {type: integer, const: 200}, msg: {type: string}, data: {$ref: '#/components/schemas/TodoItem'}}
+    TodoListVO:
+      type: object
+      additionalProperties: false
+      required: [records, total, pageNum, pageSize, pages]
       properties:
-        data: {$ref: '#/components/schemas/TodoItem'}
-        requestId: {type: string}
+        records: {type: array, items: {$ref: '#/components/schemas/TodoItem'}}
+        total: {type: integer, format: int64, minimum: 0}
+        pageNum: {type: integer, minimum: 1}
+        pageSize: {type: integer, minimum: 1, maximum: 100}
+        pages: {type: integer, minimum: 0}
     TodoListResponse:
       type: object
-      required: [data, page, requestId]
+      additionalProperties: false
+      required: [code, msg, data]
+      properties: {code: {type: integer, const: 200}, msg: {type: string}, data: {$ref: '#/components/schemas/TodoListVO'}}
+    HistoryListVO:
+      type: object
+      additionalProperties: false
+      required: [records, total, pageNum, pageSize, pages]
       properties:
-        data: {type: array, items: {$ref: '#/components/schemas/TodoItem'}}
-        page: {$ref: '#/components/schemas/Page'}
-        requestId: {type: string}
+        records: {type: array, items: {$ref: '#/components/schemas/HistoryEntry'}}
+        total: {type: integer, format: int64, minimum: 0}
+        pageNum: {type: integer, minimum: 1}
+        pageSize: {type: integer, minimum: 1, maximum: 100}
+        pages: {type: integer, minimum: 0}
     HistoryListResponse:
       type: object
-      required: [data, page, requestId]
-      properties:
-        data: {type: array, items: {$ref: '#/components/schemas/HistoryEntry'}}
-        page: {$ref: '#/components/schemas/Page'}
-        requestId: {type: string}
+      additionalProperties: false
+      required: [code, msg, data]
+      properties: {code: {type: integer, const: 200}, msg: {type: string}, data: {$ref: '#/components/schemas/HistoryListVO'}}
   responses:
-    LoginSucceeded: {description: 登录成功，Access 在 JSON，Refresh/CSRF 通过 Set-Cookie 返回, content: {application/json: {schema: {$ref: '#/components/schemas/LoginResponse'}}}}
-    TokenRefreshed: {description: Refresh 已轮换，新的 Refresh 通过 Set-Cookie 返回, content: {application/json: {schema: {$ref: '#/components/schemas/RefreshResponse'}}}}
-    CurrentContext: {description: 当前固定身份和最小业务范围, content: {application/json: {schema: {$ref: '#/components/schemas/CurrentContextResponse'}}}}
-    MemberCreated: {description: 成员授权已建立, headers: {Idempotency-Replayed: {$ref: '#/components/headers/IdempotencyReplayed'}}, content: {application/json: {schema: {$ref: '#/components/schemas/MemberResponse'}}}}
-    MemberView: {description: 撤回后的成员当前视图, headers: {Idempotency-Replayed: {$ref: '#/components/headers/IdempotencyReplayed'}}, content: {application/json: {schema: {$ref: '#/components/schemas/MemberResponse'}}}}
-    MemberList: {description: 当前组织成员列表, content: {application/json: {schema: {$ref: '#/components/schemas/MemberListResponse'}}}}
-    AuthorizationCreated: {description: 活动授权已建立, headers: {Idempotency-Replayed: {$ref: '#/components/headers/IdempotencyReplayed'}}, content: {application/json: {schema: {$ref: '#/components/schemas/AuthorizationResponse'}}}}
-    AuthorizationView: {description: 撤回后的活动授权视图, headers: {Idempotency-Replayed: {$ref: '#/components/headers/IdempotencyReplayed'}}, content: {application/json: {schema: {$ref: '#/components/schemas/AuthorizationResponse'}}}}
-    ReviewerCreated: {description: 当前活动责任已指定, headers: {Idempotency-Replayed: {$ref: '#/components/headers/IdempotencyReplayed'}}, content: {application/json: {schema: {$ref: '#/components/schemas/ReviewerResponse'}}}}
-    NotificationList: {description: 当前账户可见通知列表, content: {application/json: {schema: {$ref: '#/components/schemas/NotificationListResponse'}}}}
-    TodoList: {description: 当前账户可见待办列表, content: {application/json: {schema: {$ref: '#/components/schemas/TodoListResponse'}}}}
-    TodoView: {description: 待办处理标记已更新, content: {application/json: {schema: {$ref: '#/components/schemas/TodoResponse'}}}}
-    HistoryList: {description: 资源限定历史列表, content: {application/json: {schema: {$ref: '#/components/schemas/HistoryListResponse'}}}}
-    AuthenticationFailed: {description: 凭据、账户状态或固定上下文不可用, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
-    RefreshRejected: {description: Refresh 缺失、无效、过期或重放, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
-    CsrfRejected: {description: CSRF Cookie/Header 校验失败, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
-    Unauthenticated: {description: 未认证或 Token 不可用, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
-    Forbidden: {description: 已认证但能力不足, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
-    ForbiddenOrNotFound: {description: 不暴露私有目标存在性, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
-    ValidationFailed: {description: 请求校验失败, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
-    Conflict: {description: 并发、幂等或唯一约束冲突, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
-    RequiredTodoUnavailable: {description: 关键责任待办无法与业务事实同事务落库, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
-    ReviewerNotAuthorized: {description: 被指定人员不是当前有效授权成员, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
-    ContextUnavailable: {description: 当前范围缺失或歧义, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+    LoginSucceeded: {description: 登录成功，Access 在 JSON，Refresh/CSRF 通过 Set-Cookie 返回, headers: {X-Request-Id: {$ref: '#/components/headers/RequestId'}}, content: {application/json: {schema: {$ref: '#/components/schemas/LoginResponse'}}}}
+    TokenRefreshed: {description: Refresh 已轮换，新的 Refresh 通过 Set-Cookie 返回, headers: {X-Request-Id: {$ref: '#/components/headers/RequestId'}}, content: {application/json: {schema: {$ref: '#/components/schemas/RefreshResponse'}}}}
+    CurrentContext: {description: 当前固定身份和最小业务范围, headers: {X-Request-Id: {$ref: '#/components/headers/RequestId'}}, content: {application/json: {schema: {$ref: '#/components/schemas/CurrentContextResponse'}}}}
+    MemberCreated: {description: 成员授权已建立, headers: {X-Request-Id: {$ref: '#/components/headers/RequestId'}, Idempotency-Replayed: {$ref: '#/components/headers/IdempotencyReplayed'}}, content: {application/json: {schema: {$ref: '#/components/schemas/MemberResponse'}}}}
+    MemberView: {description: 撤回后的成员当前视图, headers: {X-Request-Id: {$ref: '#/components/headers/RequestId'}, Idempotency-Replayed: {$ref: '#/components/headers/IdempotencyReplayed'}}, content: {application/json: {schema: {$ref: '#/components/schemas/MemberResponse'}}}}
+    MemberList: {description: 当前组织成员列表, headers: {X-Request-Id: {$ref: '#/components/headers/RequestId'}}, content: {application/json: {schema: {$ref: '#/components/schemas/MemberListResponse'}}}}
+    AuthorizationCreated: {description: 活动授权已建立, headers: {X-Request-Id: {$ref: '#/components/headers/RequestId'}, Idempotency-Replayed: {$ref: '#/components/headers/IdempotencyReplayed'}}, content: {application/json: {schema: {$ref: '#/components/schemas/AuthorizationResponse'}}}}
+    AuthorizationView: {description: 撤回后的活动授权视图, headers: {X-Request-Id: {$ref: '#/components/headers/RequestId'}, Idempotency-Replayed: {$ref: '#/components/headers/IdempotencyReplayed'}}, content: {application/json: {schema: {$ref: '#/components/schemas/AuthorizationResponse'}}}}
+    ReviewerCreated: {description: 当前活动责任已指定, headers: {X-Request-Id: {$ref: '#/components/headers/RequestId'}, Idempotency-Replayed: {$ref: '#/components/headers/IdempotencyReplayed'}}, content: {application/json: {schema: {$ref: '#/components/schemas/ReviewerResponse'}}}}
+    NotificationList: {description: 当前账户可见通知列表, headers: {X-Request-Id: {$ref: '#/components/headers/RequestId'}}, content: {application/json: {schema: {$ref: '#/components/schemas/NotificationListResponse'}}}}
+    TodoList: {description: 当前账户可见待办列表, headers: {X-Request-Id: {$ref: '#/components/headers/RequestId'}}, content: {application/json: {schema: {$ref: '#/components/schemas/TodoListResponse'}}}}
+    TodoView: {description: 待办处理标记已更新, headers: {X-Request-Id: {$ref: '#/components/headers/RequestId'}}, content: {application/json: {schema: {$ref: '#/components/schemas/TodoResponse'}}}}
+    HistoryList: {description: 资源限定历史列表, headers: {X-Request-Id: {$ref: '#/components/headers/RequestId'}}, content: {application/json: {schema: {$ref: '#/components/schemas/HistoryListResponse'}}}}
+    AuthenticationFailed: {description: 凭据、账户状态或固定上下文不可用, headers: {X-Request-Id: {$ref: '#/components/headers/RequestId'}}, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+    RefreshRejected: {description: Refresh 缺失、无效、过期或重放, headers: {X-Request-Id: {$ref: '#/components/headers/RequestId'}}, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+    CsrfRejected: {description: CSRF Cookie/Header 校验失败, headers: {X-Request-Id: {$ref: '#/components/headers/RequestId'}}, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+    Unauthenticated: {description: 未认证或 Token 不可用, headers: {X-Request-Id: {$ref: '#/components/headers/RequestId'}}, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+    Forbidden: {description: 已认证但能力不足, headers: {X-Request-Id: {$ref: '#/components/headers/RequestId'}}, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+    ForbiddenOrNotFound: {description: 不暴露私有目标存在性, headers: {X-Request-Id: {$ref: '#/components/headers/RequestId'}}, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+    ValidationFailed: {description: 请求校验失败, headers: {X-Request-Id: {$ref: '#/components/headers/RequestId'}}, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+    Conflict: {description: 并发、幂等或唯一约束冲突, headers: {X-Request-Id: {$ref: '#/components/headers/RequestId'}}, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+    RequiredTodoUnavailable: {description: 关键责任待办无法与业务事实同事务落库, headers: {X-Request-Id: {$ref: '#/components/headers/RequestId'}}, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+    ReviewerNotAuthorized: {description: 被指定人员不是当前有效授权成员, headers: {X-Request-Id: {$ref: '#/components/headers/RequestId'}}, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+    ContextUnavailable: {description: 当前范围缺失或歧义, headers: {X-Request-Id: {$ref: '#/components/headers/RequestId'}}, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}

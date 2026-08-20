@@ -1,10 +1,11 @@
 package com.zcx.service.organization.impl;
 
-import com.zcx.common.api.PageResponse;
+import com.github.pagehelper.PageHelper;
+import com.github.pagehelper.PageInfo;
 import com.zcx.common.exception.ApiExceptions;
 import com.zcx.common.ref.ExternalRefGenerator;
 import com.zcx.common.ref.Sha256;
-import com.zcx.common.web.CursorCodec;
+import com.zcx.domain.dto.organization.OrganizerMemberQueryDTO;
 import com.zcx.domain.query.organization.OrganizerMemberRecord;
 import com.zcx.domain.dto.organization.GrantMemberRequest;
 import com.zcx.domain.dto.common.RevokeRequest;
@@ -20,7 +21,6 @@ import com.zcx.security.SecurityPrincipal;
 import com.zcx.service.audit.AuditEvent;
 import com.zcx.service.IdempotencyGuard;
 import com.zcx.service.organization.OrganizerMemberService;
-import com.zcx.service.PageSupport;
 import com.zcx.service.notice.PostCommitSupportService;
 import com.zcx.service.audit.RequiredAuditService;
 import com.zcx.service.identity.RoleCodes;
@@ -44,7 +44,6 @@ public class OrganizerMemberServiceImpl implements OrganizerMemberService {
     private final RequiredAuditService requiredAuditService;
     private final PostCommitSupportService postCommitSupportService;
     private final ExternalRefGenerator externalRefGenerator;
-    private final CursorCodec cursorCodec;
 
     public OrganizerMemberServiceImpl(ScopeGuard scopeGuard,
                                       OrganizerMemberMapper organizerMemberMapper,
@@ -52,8 +51,7 @@ public class OrganizerMemberServiceImpl implements OrganizerMemberService {
                                       IdempotencyGuard idempotencyGuard,
                                       RequiredAuditService requiredAuditService,
                                       PostCommitSupportService postCommitSupportService,
-                                      ExternalRefGenerator externalRefGenerator,
-                                      CursorCodec cursorCodec) {
+                                      ExternalRefGenerator externalRefGenerator) {
         this.scopeGuard = scopeGuard;
         this.organizerMemberMapper = organizerMemberMapper;
         this.userAccountMapper = userAccountMapper;
@@ -61,22 +59,19 @@ public class OrganizerMemberServiceImpl implements OrganizerMemberService {
         this.requiredAuditService = requiredAuditService;
         this.postCommitSupportService = postCommitSupportService;
         this.externalRefGenerator = externalRefGenerator;
-        this.cursorCodec = cursorCodec;
     }
 
     @Override
     @Transactional(readOnly = true)
-    public PageResponse<OrganizationViews.OrganizerMember> list(SecurityPrincipal principal,
+    public OrganizationViews.OrganizerMemberListVO list(SecurityPrincipal principal,
                                                           String organizerRef,
-                                                          String after,
-                                                          Integer size) {
+                                                          OrganizerMemberQueryDTO query) {
         ScopeGuard.OrganizerScope scope = scopeGuard.requireOrganizerAdmin(principal, organizerRef);
-        int pageSize = PageSupport.size(size);
-        Long afterId = PageSupport.after(cursorCodec, after);
-        List<OrganizerMemberRecord> rows = organizerMemberMapper.listByOrganizer(
-                scope.organizer().getId(), afterId, pageSize);
-        String next = PageSupport.nextAfter(cursorCodec, rows, pageSize, OrganizerMemberRecord::getId);
-        return PageResponse.of(rows.stream().map(this::toView).toList(), next, rows.size());
+        PageHelper.startPage(query.getPageNum(), query.getPageSize());
+        List<OrganizerMemberRecord> rows = organizerMemberMapper.listByOrganizer(scope.organizer().getId());
+        PageInfo<OrganizerMemberRecord> page = new PageInfo<>(rows);
+        return new OrganizationViews.OrganizerMemberListVO(rows.stream().map(this::toView).toList(),
+                page.getTotal(), page.getPageNum(), page.getPageSize(), page.getPages());
     }
 
     @Override
@@ -90,8 +85,8 @@ public class OrganizerMemberServiceImpl implements OrganizerMemberService {
         String idemScope = "account:" + principal.accountId() + ":organizer:" + organizerRef
                 + ":ORGANIZER_MEMBER_GRANTED";
         IdempotencyGuard.Decision decision = idempotencyGuard.begin(idemScope, idempotencyKey,
-                Sha256.hex("GRANT_MEMBER|" + request.accountRef() + "|"
-                        + request.effectiveAt() + "|" + request.expiresAt()));
+                "GRANT_MEMBER|" + request.accountRef() + "|"
+                        + request.effectiveAt() + "|" + request.expiresAt());
         if (decision.replayed()) {
             OrganizerMemberRecord replay = organizerMemberMapper.selectByRefAndOrganizer(
                     decision.previous().getResultResourceRef(), scope.organizer().getId());
@@ -161,8 +156,8 @@ public class OrganizerMemberServiceImpl implements OrganizerMemberService {
         String idemScope = "account:" + principal.accountId() + ":organizer:" + organizerRef
                 + ":ORGANIZER_MEMBER_REVOKED:" + memberRef;
         IdempotencyGuard.Decision decision = idempotencyGuard.begin(idemScope, idempotencyKey,
-                Sha256.hex("REVOKE_MEMBER|" + memberRef + "|" + request.expectedVersion()
-                        + "|" + request.reason()));
+                "REVOKE_MEMBER|" + memberRef + "|" + request.expectedVersion()
+                        + "|" + request.reason());
         if (decision.replayed()) {
             OrganizerMemberRecord replay = organizerMemberMapper.selectByRefAndOrganizer(
                     memberRef, scope.organizer().getId());

@@ -1,0 +1,4 @@
+interface:
+  display_name: "Java Enterprise Development"
+  short_description: "按项目合同应用通用 Java 企业级实现、重构与审查规范。"
+  default_prompt: "Use $java-enterprise-development to implement, refactor, or review this Java change using the project's approved conventions and the skill's enterprise Java defaults."

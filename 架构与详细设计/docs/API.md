@@ -7,16 +7,22 @@
 | 候选形成日期 | 2026-08-12 |
 | 原正式批准日期 | 2026-08-05（原正式基线） |
 | 本次同版本技术基线替换正式批准日期 | 2026-08-12 |
-| 文档状态 | 正式批准 / 正式生效 |
-| 批准状态 | 已正式批准 |
+| 旧正式基线状态 | 正式批准 / 正式生效；2026-08-12 历史批准事实保留 |
+| 当前变更标识 | `NEW_CHANGE_CANDIDATE`：2026-08-19 统一响应、错误码、请求标识与分页合同变更 |
+| 当前变更状态 | `FORMALLY_APPROVED_AND_FROZEN`；Chat最终独立复核A；项目负责人正式批准 |
+| 当前变更正式生效日期 | 2026-08-19 |
+| 当前变更范围 | 仅 `Result<T>`、整数错误码、`X-Request-Id` 和 pageNum/pageSize 分页合同；不改变业务、安全、租户、数据或状态语义 |
 | 当前阶段 | 阶段4 迭代开发（正式技术基线变更控制） |
 | 项目 | 《面向浙江省食品类美食市集的多租户商户准入、智能资质核验与现场履约管理平台》 |
 | 上游 ARCHITECTURE | 正式1.1，作为本轮修改前输入；SHA-256：`EC6E91B11D8000E5098334A15B86C3AC2407207DFA0771BB92CC6214CCD4AFC3` |
 | 上游 DATABASE | 正式1.1，作为本轮修改前输入；SHA-256：`ED875A9E06585393C4B0025546FCB3C329D5ED80E6ECC62F071CD675D3453011` |
-| API风格 | REST风格HTTP API和JSON正式作为首版API方向；具体版本前缀及实施细节待后续确认 |
+| API风格 | REST风格HTTP API和JSON继续作为首版方向；当前正式合同统一普通 JSON `Result<T>`、真实 HTTP status、`X-Request-Id` 与 pageNum/pageSize；版本前缀演进仍待正式治理 |
 | 批准边界 | 本文1.0已于2026-08-12完成同版本技术基线替换正式批准；承接逻辑API契约、操作目录、范围、错误、并发、文件和AI边界，不代表OpenAPI、代码、部署或工程实现已经批准。 |
+| OpenAPI实施边界 | `OPENAPI_IMPLEMENTATION_CHANGED=NO`；`OPENAPI_FUTURE_SYNC_REQUIRED=YES` |
 
 > 本文版本1.0同版本技术基线替换已于2026-08-12完成Chat独立审查A和用户正式批准，继续表达既有业务用例、数据所有权和范围边界，不新增业务角色、状态、流程、FR、AC或审批层级。本文不创建OpenAPI、SECURITY、ADR、代码、SQL、迁移或工程文件。JWT Access/Refresh方向已正式批准；具体传输、Token参数、错误码字典和传输细节仍待后续确认。
+
+> `OLD_FORMAL_BASELINE` 与 2026-08-19 变更严格分离：2026-08-12 批准历史不删除；原 `NEW_CHANGE_CANDIDATE` 已经 Chat 最终独立复核 A 和项目负责人正式批准，`CURRENT_CHANGE_STATUS=FORMALLY_APPROVED_AND_FROZEN`。该正式合同冻结不表示实际 OpenAPI、代码或测试已同步，不授权在本次治理落盘中修改工程实现。
 
 ## 1. 目的、范围与非目标
 
@@ -51,6 +57,8 @@
 
 正式首版采用JSON的REST风格HTTP API，并以`/api/v1`作为**候选**版本前缀，例如`/api/v1/markets/{marketRef}/applications`。最终前缀形式、弃用策略和版本协商方式均为`[待确认]`。资源路径使用复数业务名词，命令使用受限动作子路径；读操作优先`GET`，创建使用`POST`，受控的当前资料更新使用`PATCH`，不以`PUT /resources/{id}/status`等万能状态接口表达业务。
 
+本次从 cursor/旧 Envelope 调整为 pageNum/pageSize/`Result<T>` 的 API contract change 已正式批准并冻结。实际 OpenAPI 和前端尚未按新合同实施，当前正式合同不保留两套外部参数或双响应包络；后续实现必须拒绝旧 cursor 参数，不得静默改义。当前合同冻结后如需不兼容变更，必须通过正式版本化或兼容流程处理。
+
 API入口按以下顺序处理受控请求：验证JWT身份 → 建立受控范围上下文 → 对目标对象执行最小必要范围校验 → 调用数据所有模块用例 → 在同一业务事务写入业务事实、当前视图和必要审计 → 事务提交后安排待办/通知。Redis缓存只作可失效性能优化，不替代范围校验或MySQL正式事实；通知失败仅记录投递失败，不回滚已形成的业务事实。
 
 ### 3.2 身份、角色与范围模型
@@ -69,36 +77,47 @@ API入口按以下顺序处理受控请求：验证JWT身份 → 建立受控范
 ### 4.1 方法、日期时间、分页与过滤
 
 - 所有日期时间使用带时区偏移的ISO 8601字符串；业务有效期仅在其适用时使用ISO 8601日期。时区展示与服务器存储策略为`[待确认]`。
-- `GET`只读取授权范围内的当前视图、追加历史或公开投影。列表采用候选游标分页：`page[after]`、`page[size]`；最大页大小为`[待确认]`。
+- `GET`只读取授权范围内的当前视图、追加历史或公开投影。分页参数统一为`pageNum`、`pageSize`，默认分别为1、10；`pageNum`最小为1，`pageSize`最小为1、最大为100。
+- 分页输入必须属于具体业务查询 DTO；响应必须属于具体业务`XxxListVO`并包含`records`、`total`、`pageNum`、`pageSize`、`pages`。禁止公共`PageDTO`、`PageVO`、`PageResult`、`CommonPage`或分页 Envelope，禁止直接暴露 PageHelper 的`Page`/`PageInfo`。
 - 过滤字段仅限操作目录或后续OpenAPI明确列出的受控字段；服务端先应用范围，再应用过滤、排序和分页。模糊搜索、导出和统计不得成为跨范围旁路。
 - 命令使用`POST`或动作明确的`PATCH`；仅当正式业务允许修改当前资料时使用`PATCH`，且不得借此改变正式结论或状态。
-- 所有响应应携带或可关联`requestId`；相关资源使用外部`ref`，不返回内部数据库主键、表名、存储路径或SQL信息。
+- 请求进入后复用既有 requestId 机制，接收或生成 requestId 并写入 MDC/服务端日志；所有成功、失败、文件及流式响应都通过`X-Request-Id` response header返回。普通 JSON body 不包含`requestId`。
+- 相关资源使用外部`ref`，不返回内部数据库主键、表名、存储路径或SQL信息。
 
 ### 4.2 响应和错误形状示例
 
-下列为语言无关的候选形状，字段具体命名和必填性仍待审查。`expectedVersion`仅表达乐观锁语义，其放在请求体、条件请求头或其他方式尚未决定。
+普通 JSON API 的唯一公共外层字段固定为`code`、`msg`、`data`，Java 表达为`Result<T>`；禁止 raw `Result`。`expectedVersion`仅表达乐观锁语义，其放在请求体、条件请求头或其他方式尚未决定。
 
 **单资源响应**
 
 ```json
 {
+  "code": 200,
+  "msg": "操作成功",
   "data": {
     "ref": "mkt_[待确认]",
     "type": "market",
     "attributes": { "name": "示例市集", "currentState": "[按正式状态规则返回]" },
     "version": "[待确认：并发版本表达]"
-  },
-  "requestId": "req_[待确认]"
+  }
 }
 ```
 
-**分页响应**
+响应 Header 必须包含：`X-Request-Id: <request-id>`。
+
+**业务列表响应（示例：MarketListVO）**
 
 ```json
 {
-  "data": [{ "ref": "pub_[待确认]", "type": "public-market" }],
-  "page": { "nextAfter": "[待确认]", "size": "[待确认]" },
-  "requestId": "req_[待确认]"
+  "code": 200,
+  "msg": "操作成功",
+  "data": {
+    "records": [{ "ref": "pub_[待确认]", "type": "public-market" }],
+    "total": 1,
+    "pageNum": 1,
+    "pageSize": 10,
+    "pages": 1
+  }
 }
 ```
 
@@ -106,35 +125,44 @@ API入口按以下顺序处理受控请求：验证JWT身份 → 建立受控范
 
 ```json
 {
+  "code": 200,
+  "msg": "操作成功",
   "data": {
     "commandId": "cmd_[待确认]",
     "result": "accepted-or-completed",
     "resourceRef": "app_[待确认]",
     "currentView": { "version": "[待确认]" }
-  },
-  "requestId": "req_[待确认]"
+  }
 }
 ```
 
-**异步AI任务响应**
+真实 HTTP status 继续表达传输结果：创建可以返回201、异步接受可以返回202；成功 body 的`code`仍固定为200，表示业务成功而不是复制 HTTP status。
+
+**错误响应**
 
 ```json
 {
-  "data": {
-    "taskRef": "ai_[待确认]",
-    "kind": "material-assistance",
-    "processingState": "[按正式AI处理规则返回]",
-    "finalBusinessConclusion": null,
-    "pollOrSubscription": "[待确认]"
-  },
-  "requestId": "req_[待确认]"
+  "code": 404001,
+  "msg": "目标不存在或当前不可访问。",
+  "data": null
 }
 ```
 
-**文件元信息响应**
+错误响应 Header 同样必须包含`X-Request-Id`。失败 body 不返回`fieldErrors`、`details`、resourceRef、requestId、异常栈或内部信息；字段级细节由稳定错误码、对外中性`msg`和服务端 requestId 日志关联处理。
+
+**错误码与 HTTP status 规则**
+
+1. `Result.code` 类型固定为`Integer`。成功固定`200`；错误采用六位`HHHSSS`，前三位必须等于实际 HTTP 错误状态，后三位为该状态分类内永久稳定、不复用的语义序号。
+2. `ErrorCode` 同时定义`Integer code`、`HttpStatus httpStatus`、`String defaultMsg`。不得把所有业务错误压成400，不得让 HTTP status 与 body code 前三位矛盾。
+3. 现有`VALIDATION_FAILED`、`UNAUTHENTICATED`、`FORBIDDEN`、`FORBIDDEN_OR_NOT_FOUND`、`CONCURRENCY_CONFLICT`、`IDEMPOTENCY_KEY_CONFLICT`、`INTERNAL_ERROR`、`DEPENDENCY_UNAVAILABLE`等字符串标识继续作为迁移登记、日志和审计语义；后续实现前逐项分配稳定整数，不删除、不复用、不合并原错误分类。
+4. 本候选只固定编码规则和迁移方法，不凭空新增几十个业务错误码。普通 Controller 不手写错误 Result，而是抛`BusinessException`并由`GlobalExceptionHandler`归一化。
+
+**文件元信息等普通 JSON 响应**
 
 ```json
 {
+  "code": 200,
+  "msg": "操作成功",
   "data": {
     "fileRef": "file_[待确认]",
     "name": "[受控显示名]",
@@ -142,54 +170,11 @@ API入口按以下顺序处理受控请求：验证JWT身份 → 建立受控范
     "size": "[待确认]",
     "integrity": { "algorithm": "[待确认]", "value": "[待确认]" },
     "access": "authorization-required"
-  },
-  "requestId": "req_[待确认]"
+  }
 }
 ```
 
-**错误、字段校验、并发冲突与幂等处理**
-
-```json
-{
-  "code": "VALIDATION_FAILED",
-  "message": "请求未满足该业务动作的输入规则。",
-  "requestId": "req_[待确认]",
-  "fieldErrors": [{ "field": "materials", "code": "REQUIRED_FOR_APPLICABILITY" }],
-  "details": { "action": "submit-application" }
-}
-```
-
-```json
-{
-  "code": "CONCURRENCY_CONFLICT",
-  "message": "对象已被其他有效操作更新，请重新读取后处理。",
-  "requestId": "req_[待确认]",
-  "details": { "resourceRef": "app_[待确认]" }
-}
-```
-
-```json
-{
-  "data": {
-    "commandId": "cmd_[待确认]",
-    "result": "accepted-or-completed",
-    "resourceRef": "app_[待确认]",
-    "replayed": true
-  },
-  "requestId": "req_[待确认]",
-  "replayed": true
-}
-```
-
-```json
-{
-  "code": "IDEMPOTENCY_KEY_CONFLICT",
-  "message": "该幂等键已用于语义不同的请求。",
-  "requestId": "req_[待确认]"
-}
-```
-
-错误至少包含`code`、`message`和`requestId`，可选`fieldErrors`与最小化`details`。未授权、跨范围或游客探测均不得借错误泄露对象存在性；不得返回SQL、堆栈、表名、存储路径或跨范围对象细节。错误码治理机制为`[待确认]`。
+文件下载、SSE、streaming 等协议型响应不强制套`Result<T>`，但必须保持真实 HTTP status、`X-Request-Id`、授权、审计和最小披露。
 
 ### 4.3 外部标识、并发与幂等
 
@@ -243,7 +228,7 @@ API入口按以下顺序处理受控请求：验证JWT身份 → 建立受控范
 
 | 编号和名称 | 类型／模块 | 允许参与者／范围 | 方法与路径候选 | 前置条件／请求摘要 | 响应摘要／主要对象 | 历史、幂等、并发、审计 | 错误类别／正式依据 |
 |---|---|---|---|---|---|---|---|
-| API-PUB-001 公开市集列表 | E；归档与公开 | 游客；公开范围 | `GET /public/markets` | 仅受控过滤、游标分页 | `public_projection`最小列表 | 只读；不暴露内部版本；可审计访问类别 | `INVALID_QUERY`、最小化`NOT_FOUND`；R模块1、02§6、DATABASE§5/11 |
+| API-PUB-001 公开市集列表 | E；归档与公开 | 游客；公开范围 | `GET /public/markets` | 仅受控过滤、`pageNum/pageSize` 分页 | `Result<PublicMarketListVO>` 最小列表 | 只读；不暴露内部版本；可审计访问类别 | `INVALID_QUERY`、最小化`NOT_FOUND`；R模块1、02§6、DATABASE§5/11 |
 | API-PUB-002 公开市集详情 | E；归档与公开 | 游客；单一公开市集投影 | `GET /public/markets/{marketRef}` | `marketRef`仅作投影定位 | 市集及允许公开商户/摊位投影 | 只读；撤回/收缩即时按当前投影生效；不泄露私有存在性 | `NOT_FOUND_OR_NOT_PUBLIC`；R模块1/19、03 F15、04§18 |
 
 ### 12.2 `API-IAM-*`（4个操作组）
@@ -487,11 +472,11 @@ sequenceDiagram
 4. 乐观锁版本字段的传递方式；
 5. 幂等键传递位置、冲突规则和保留时长；
 6. 文件上传方式、大小上限、内容检查和受控交付方式；
-7. 分页最大页大小及可用过滤/排序集合；
+7. 各业务列表允许的过滤/排序集合；分页参数已由本轮候选固定为 pageNum/pageSize=1/10、pageSize最大100；
 8. AI任务查询采用轮询、订阅或其他方式；
 9. Python AI Service的版本、服务间认证、OCR/DeepSeek及其他LLM、Embedding/RAGFlow/向量存储、Tool HTTP接口、超时/重试和数据保留；
 10. 公开投影采用同步或异步更新实现；
-11. 错误码治理、兼容性与文案管理方式；
+11. 各现有字符串错误标识到整数 code 的逐项登记值、文案版本管理和 API freeze 后兼容流程；编码结构已由本轮正式合同固定；
 12. OpenAPI的生成时机、来源和审查方式。
 
 上述项目中的任何数值均为`[待确认]`，不应由本文正式批准推断为已批准实施细节。当前未出现必须先修改ARCHITECTURE或DATABASE、无法确定数据所有模块、无法分离公开与内部事实、必须绑定具体文件存储产品或必须先作重大API取舍的阻断事项。
@@ -499,5 +484,7 @@ sequenceDiagram
 ## 16. 结论与后续边界
 
 `docs/API.md`版本1.0同版本技术基线替换已正式批准，继续保留REST风格HTTP API和JSON首版方向，围绕42个必要操作组明确正式业务用例、服务端范围校验、模块所有权、追加历史、幂等/并发与最小披露边界；AI辅助结果人工纠正由`API-CERT-008`通过商户注册与平台认证模块应用用例追加，横切支撑不直接写入AI辅助结果；Java↔Python AI Service仅通过新增的受控集成边界协作，不扩展正式业务操作组；其中保持78条外部HTTP方法/路径候选和7个具名Java内部契约，操作组不等同于实际HTTP接口数。
+
+本轮新增的`Result<T>`、整数错误码、`X-Request-Id`与pageNum/pageSize合同已经 Chat 最终独立复核 A 和项目负责人正式批准，并于 2026-08-19 正式生效、冻结；它不删除上述旧正式批准历史，不改变78条方法/路径候选、角色、范围、状态、数据所有权或安全结论，也不构成实际OpenAPI或工程实现完成。`OPENAPI_FUTURE_SYNC_REQUIRED=YES`。
 
 当前不存在阻断SECURITY专项设计的API问题。SECURITY同版本技术基线替换已与本文共同完成Chat独立审查A和用户正式批准；OpenAPI和工程实现仍未启动，仍须后续独立处理。

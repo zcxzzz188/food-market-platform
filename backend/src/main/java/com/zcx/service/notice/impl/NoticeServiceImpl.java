@@ -1,9 +1,10 @@
 package com.zcx.service.notice.impl;
 
-import com.zcx.common.api.PageResponse;
+import com.github.pagehelper.PageHelper;
+import com.github.pagehelper.PageInfo;
 import com.zcx.common.exception.ApiExceptions;
 import com.zcx.common.ref.ExternalRefGenerator;
-import com.zcx.common.web.CursorCodec;
+import com.zcx.domain.dto.notice.NotificationQueryDTO;
 import com.zcx.domain.query.notice.NotificationRecord;
 import com.zcx.domain.entity.notice.Notification;
 import com.zcx.domain.vo.identity.IdentityViews;
@@ -14,7 +15,6 @@ import com.zcx.domain.vo.organization.OrganizationViews;
 import com.zcx.mapper.notice.NotificationMapper;
 import com.zcx.security.SecurityPrincipal;
 import com.zcx.service.notice.NoticeService;
-import com.zcx.service.PageSupport;
 import com.zcx.service.identity.RoleCodes;
 import com.zcx.service.ScopeGuard;
 import java.time.LocalDateTime;
@@ -31,35 +31,29 @@ public class NoticeServiceImpl implements NoticeService {
 
     private final NotificationMapper notificationMapper;
     private final ScopeGuard scopeGuard;
-    private final CursorCodec cursorCodec;
     private final ExternalRefGenerator externalRefGenerator;
 
     public NoticeServiceImpl(NotificationMapper notificationMapper,
                              ScopeGuard scopeGuard,
-                             CursorCodec cursorCodec,
                              ExternalRefGenerator externalRefGenerator) {
         this.notificationMapper = notificationMapper;
         this.scopeGuard = scopeGuard;
-        this.cursorCodec = cursorCodec;
         this.externalRefGenerator = externalRefGenerator;
     }
 
     @Override
     @Transactional(readOnly = true)
-    public PageResponse<NoticeViews.Notification> list(SecurityPrincipal principal,
-                                                       String after,
-                                                       Integer size,
-                                                       Boolean unread) {
+    public NoticeViews.NotificationListVO list(SecurityPrincipal principal, NotificationQueryDTO query) {
         ScopeGuard.RoleContext role = scopeGuard.resolveRole(principal.accountId());
-        int pageSize = PageSupport.size(size);
-        Long afterId = PageSupport.after(cursorCodec, after);
         boolean platformOnly = !RoleCodes.ORGANIZER_ADMIN.equals(role.roleCode())
                 && !RoleCodes.ORGANIZER_STAFF.equals(role.roleCode());
         Long organizerId = platformOnly ? null : role.currentMembers().get(0).getOrganizerId();
+        PageHelper.startPage(query.getPageNum(), query.getPageSize());
         List<NotificationRecord> rows = notificationMapper.listMine(principal.accountId(), organizerId,
-                platformOnly, unread, afterId, LocalDateTime.now(), pageSize);
-        String next = PageSupport.nextAfter(cursorCodec, rows, pageSize, NotificationRecord::getId);
-        return PageResponse.of(rows.stream().map(this::toView).toList(), next, rows.size());
+                platformOnly, query.getUnread(), LocalDateTime.now());
+        PageInfo<NotificationRecord> page = new PageInfo<>(rows);
+        return new NoticeViews.NotificationListVO(rows.stream().map(this::toView).toList(), page.getTotal(),
+                page.getPageNum(), page.getPageSize(), page.getPages());
     }
 
     @Override

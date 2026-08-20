@@ -1,0 +1,737 @@
+openapi: 3.1.0
+info:
+  title: 浙江食品美食市集平台 Slice 1 API
+  version: 1.0.0-slice1
+  description: 组织资质治理、市集配置与现场履约状态轴；不包含商户申请与参与事实。
+servers:
+  - url: /api/v1
+security:
+  - bearerAuth: []
+tags:
+  - name: organizer-certification
+  - name: market-lifecycle
+  - name: public-market
+paths:
+  /organizers:
+    get:
+      tags: [organizer-certification]
+      operationId: listOrganizerCertificationGovernance
+      parameters:
+        - name: pageNum
+          in: query
+          required: false
+          schema: {type: integer, minimum: 1, default: 1}
+        - name: pageSize
+          in: query
+          required: false
+          schema: {type: integer, minimum: 1, maximum: 100, default: 10}
+        - name: certificationStatus
+          in: query
+          required: false
+          schema: {type: string}
+        - name: processKind
+          in: query
+          required: false
+          schema: {type: string}
+        - name: processStatus
+          in: query
+          required: false
+          schema: {type: string}
+      responses:
+        '200': {description: 组织认证治理分页, headers: {X-Request-Id: {$ref: '#/components/headers/RequestId'}}, content: {application/json: {schema: {$ref: '#/components/schemas/OrganizerCertificationGovernanceListResult'}}}}
+        '401': {description: 未认证, headers: {X-Request-Id: {$ref: '#/components/headers/RequestId'}}, content: {application/json: {schema: {$ref: '#/components/schemas/ErrorResult'}}}}
+        '403': {description: 无权限, headers: {X-Request-Id: {$ref: '#/components/headers/RequestId'}}, content: {application/json: {schema: {$ref: '#/components/schemas/ErrorResult'}}}}
+  /organizers/{organizerRef}/certification:
+    parameters:
+      - name: organizerRef
+        in: path
+        required: true
+        schema: {type: string, pattern: '^org_[0-9a-f]{32}$'}
+    get:
+      tags: [organizer-certification]
+      operationId: getOrganizerCertification
+      responses:
+        '200': {description: 组织认证当前视图, headers: {X-Request-Id: {$ref: '#/components/headers/RequestId'}}, content: {application/json: {schema: {$ref: '#/components/schemas/OrganizerCertificationResult'}}}}
+        '404': {description: 中性不可访问, headers: {X-Request-Id: {$ref: '#/components/headers/RequestId'}}, content: {application/json: {schema: {$ref: '#/components/schemas/ErrorResult'}}}}
+    post:
+      tags: [organizer-certification]
+      operationId: submitOrganizerCertificationFirst
+      security: [{bearerAuth: []}]
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: {type: string, minLength: 1, maxLength: 128}
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {$ref: '#/components/schemas/OrganizerCertificationSubmissionRequest'}}
+          multipart/form-data: {schema: {$ref: '#/components/schemas/OrganizerCertificationMultipartSubmissionRequest'}}
+      responses:
+        '201': {description: 首次提交成功, headers: {X-Request-Id: {$ref: '#/components/headers/RequestId'}, Idempotency-Replayed: {$ref: '#/components/headers/IdempotencyReplayed'}}, content: {application/json: {schema: {$ref: '#/components/schemas/OrganizerCertificationResult'}}}}
+        '409': {description: 幂等或并发冲突, headers: {X-Request-Id: {$ref: '#/components/headers/RequestId'}}, content: {application/json: {schema: {$ref: '#/components/schemas/ErrorResult'}}}}
+  /organizers/{organizerRef}/certification/history:
+    parameters:
+      - name: organizerRef
+        in: path
+        required: true
+        schema: {type: string, pattern: '^org_[0-9a-f]{32}$'}
+    get:
+      tags: [organizer-certification]
+      operationId: listOrganizerCertificationHistory
+      parameters:
+        - name: pageNum
+          in: query
+          required: false
+          schema: {type: integer, minimum: 1, default: 1}
+        - name: pageSize
+          in: query
+          required: false
+          schema: {type: integer, minimum: 1, maximum: 100, default: 10}
+      responses:
+        '200': {description: 认证效力历史, headers: {X-Request-Id: {$ref: '#/components/headers/RequestId'}}, content: {application/json: {schema: {$ref: '#/components/schemas/OrganizerCertificationHistoryListResult'}}}}
+  /organizers/{organizerRef}/certification/corrections:
+    parameters:
+      - name: organizerRef
+        in: path
+        required: true
+        schema: {type: string, pattern: '^org_[0-9a-f]{32}$'}
+    post:
+      tags: [organizer-certification]
+      operationId: submitOrganizerCertificationCorrection
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: {type: string, minLength: 1, maxLength: 128}
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {$ref: '#/components/schemas/OrganizerCertificationSubmissionRequest'}}
+          multipart/form-data: {schema: {$ref: '#/components/schemas/OrganizerCertificationMultipartSubmissionRequest'}}
+      responses:
+        '200': {description: 补正提交成功, headers: {X-Request-Id: {$ref: '#/components/headers/RequestId'}, Idempotency-Replayed: {$ref: '#/components/headers/IdempotencyReplayed'}}, content: {application/json: {schema: {$ref: '#/components/schemas/OrganizerCertificationResult'}}}}
+  /organizers/{organizerRef}/certification/updates:
+    parameters:
+      - name: organizerRef
+        in: path
+        required: true
+        schema: {type: string, pattern: '^org_[0-9a-f]{32}$'}
+    post:
+      tags: [organizer-certification]
+      operationId: submitOrganizerCertificationNormalUpdate
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: {type: string, minLength: 1, maxLength: 128}
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {$ref: '#/components/schemas/OrganizerCertificationSubmissionRequest'}}
+          multipart/form-data: {schema: {$ref: '#/components/schemas/OrganizerCertificationMultipartSubmissionRequest'}}
+      responses:
+        '202': {description: 正常更新提交成功, headers: {X-Request-Id: {$ref: '#/components/headers/RequestId'}, Idempotency-Replayed: {$ref: '#/components/headers/IdempotencyReplayed'}}, content: {application/json: {schema: {$ref: '#/components/schemas/OrganizerCertificationResult'}}}}
+  /organizers/{organizerRef}/certification/reauthentication:
+    parameters:
+      - name: organizerRef
+        in: path
+        required: true
+        schema: {type: string, pattern: '^org_[0-9a-f]{32}$'}
+    post:
+      tags: [organizer-certification]
+      operationId: submitOrganizerCertificationReauthentication
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: {type: string, minLength: 1, maxLength: 128}
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {$ref: '#/components/schemas/OrganizerCertificationSubmissionRequest'}}
+          multipart/form-data: {schema: {$ref: '#/components/schemas/OrganizerCertificationMultipartSubmissionRequest'}}
+      responses:
+        '202': {description: 重新认证提交成功, headers: {X-Request-Id: {$ref: '#/components/headers/RequestId'}, Idempotency-Replayed: {$ref: '#/components/headers/IdempotencyReplayed'}}, content: {application/json: {schema: {$ref: '#/components/schemas/OrganizerCertificationResult'}}}}
+  /organizers/{organizerRef}/certification/decision:
+    parameters:
+      - name: organizerRef
+        in: path
+        required: true
+        schema: {type: string, pattern: '^org_[0-9a-f]{32}$'}
+    post:
+      tags: [organizer-certification]
+      operationId: decideOrganizerCertification
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: {type: string, minLength: 1, maxLength: 128}
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/OrganizerCertificationDecisionRequest'}}}
+      responses:
+        '200': {description: 人工结论成功, headers: {X-Request-Id: {$ref: '#/components/headers/RequestId'}, Idempotency-Replayed: {$ref: '#/components/headers/IdempotencyReplayed'}}, content: {application/json: {schema: {$ref: '#/components/schemas/OrganizerCertificationResult'}}}}
+  /organizers/{organizerRef}/certification/invalidation:
+    parameters:
+      - name: organizerRef
+        in: path
+        required: true
+        schema: {type: string, pattern: '^org_[0-9a-f]{32}$'}
+    post:
+      tags: [organizer-certification]
+      operationId: invalidateOrganizerCertification
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: {type: string, minLength: 1, maxLength: 128}
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/OrganizerCertificationInvalidationRequest'}}}
+      responses:
+        '200': {description: 认证失效成功, headers: {X-Request-Id: {$ref: '#/components/headers/RequestId'}, Idempotency-Replayed: {$ref: '#/components/headers/IdempotencyReplayed'}}, content: {application/json: {schema: {$ref: '#/components/schemas/OrganizerCertificationResult'}}}}
+  /organizers/{organizerRef}/certification/materials/{materialRef}:
+    parameters:
+      - name: organizerRef
+        in: path
+        required: true
+        schema: {type: string, pattern: '^org_[0-9a-f]{32}$'}
+      - name: materialRef
+        in: path
+        required: true
+        schema: {type: string, pattern: '^mat_[0-9a-f]{32}$'}
+    get:
+      tags: [organizer-certification]
+      operationId: getOrganizerCertificationMaterialObject
+      responses:
+        '200': {description: 受审计的私有材料对象, headers: {X-Request-Id: {$ref: '#/components/headers/RequestId'}}, content: {application/octet-stream: {schema: {type: string, format: binary}}}}
+        '404': {description: 中性不可访问, headers: {X-Request-Id: {$ref: '#/components/headers/RequestId'}}, content: {application/json: {schema: {$ref: '#/components/schemas/ErrorResult'}}}}
+        '503': {description: 对象或访问审计不可用, headers: {X-Request-Id: {$ref: '#/components/headers/RequestId'}}, content: {application/json: {schema: {$ref: '#/components/schemas/ErrorResult'}}}}
+  /markets:
+    get:
+      tags: [market-lifecycle]
+      operationId: listMarkets
+      parameters:
+        - name: pageNum
+          in: query
+          required: false
+          schema: {type: integer, minimum: 1, default: 1}
+        - name: pageSize
+          in: query
+          required: false
+          schema: {type: integer, minimum: 1, maximum: 100, default: 10}
+        - name: lifecycleStatus
+          in: query
+          required: false
+          schema: {type: string}
+        - name: applicationStatus
+          in: query
+          required: false
+          schema: {type: string}
+      responses:
+        '200': {description: 私有市集分页, headers: {X-Request-Id: {$ref: '#/components/headers/RequestId'}}, content: {application/json: {schema: {$ref: '#/components/schemas/MarketListResult'}}}}
+    post:
+      tags: [market-lifecycle]
+      operationId: createMarket
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: {type: string, minLength: 1, maxLength: 128}
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/CreateMarketRequest'}}}
+      responses:
+        '201': {description: 市集创建成功, headers: {X-Request-Id: {$ref: '#/components/headers/RequestId'}, Idempotency-Replayed: {$ref: '#/components/headers/IdempotencyReplayed'}}, content: {application/json: {schema: {$ref: '#/components/schemas/MarketResult'}}}}
+  /markets/{marketRef}:
+    parameters:
+      - name: marketRef
+        in: path
+        required: true
+        schema: {type: string, pattern: '^mkt_[0-9a-f]{32}$'}
+    get:
+      tags: [market-lifecycle]
+      operationId: getMarket
+      responses:
+        '200': {description: 私有市集当前视图, headers: {X-Request-Id: {$ref: '#/components/headers/RequestId'}}, content: {application/json: {schema: {$ref: '#/components/schemas/MarketResult'}}}}
+    patch:
+      tags: [market-lifecycle]
+      operationId: updateMarketConfiguration
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: {type: string, minLength: 1, maxLength: 128}
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/UpdateMarketRequest'}}}
+      responses:
+        '200': {description: 市集配置更新成功, headers: {X-Request-Id: {$ref: '#/components/headers/RequestId'}, Idempotency-Replayed: {$ref: '#/components/headers/IdempotencyReplayed'}}, content: {application/json: {schema: {$ref: '#/components/schemas/MarketResult'}}}}
+  /markets/{marketRef}/application-open:
+    parameters:
+      - name: marketRef
+        in: path
+        required: true
+        schema: {type: string, pattern: '^mkt_[0-9a-f]{32}$'}
+    post:
+      tags: [market-lifecycle]
+      operationId: openMarketApplication
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: {type: string, minLength: 1, maxLength: 128}
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/MarketCommandRequest'}}}}
+      responses: {'200': {description: 开放申请窗口, headers: {X-Request-Id: {$ref: '#/components/headers/RequestId'}, Idempotency-Replayed: {$ref: '#/components/headers/IdempotencyReplayed'}}, content: {application/json: {schema: {$ref: '#/components/schemas/MarketResult'}}}}}
+  /markets/{marketRef}/application-stop:
+    parameters:
+      - name: marketRef
+        in: path
+        required: true
+        schema: {type: string, pattern: '^mkt_[0-9a-f]{32}$'}
+    post:
+      tags: [market-lifecycle]
+      operationId: stopMarketApplication
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: {type: string, minLength: 1, maxLength: 128}
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/MarketCommandRequest'}}}}
+      responses: {'200': {description: 停止申请窗口, headers: {X-Request-Id: {$ref: '#/components/headers/RequestId'}, Idempotency-Replayed: {$ref: '#/components/headers/IdempotencyReplayed'}}, content: {application/json: {schema: {$ref: '#/components/schemas/MarketResult'}}}}}
+  /markets/{marketRef}/ready-to-start:
+    parameters:
+      - name: marketRef
+        in: path
+        required: true
+        schema: {type: string, pattern: '^mkt_[0-9a-f]{32}$'}
+    post:
+      tags: [market-lifecycle]
+      operationId: markMarketReadyToStart
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: {type: string, minLength: 1, maxLength: 128}
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/MarketCommandRequest'}}}}
+      responses: {'200': {description: 标记待开始, headers: {X-Request-Id: {$ref: '#/components/headers/RequestId'}, Idempotency-Replayed: {$ref: '#/components/headers/IdempotencyReplayed'}}, content: {application/json: {schema: {$ref: '#/components/schemas/MarketResult'}}}}}
+  /markets/{marketRef}/start:
+    parameters:
+      - name: marketRef
+        in: path
+        required: true
+        schema: {type: string, pattern: '^mkt_[0-9a-f]{32}$'}
+    post:
+      tags: [market-lifecycle]
+      operationId: startMarketFact
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: {type: string, minLength: 1, maxLength: 128}
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/MarketCommandRequest'}}}}
+      responses: {'200': {description: 形成事实开始, headers: {X-Request-Id: {$ref: '#/components/headers/RequestId'}, Idempotency-Replayed: {$ref: '#/components/headers/IdempotencyReplayed'}}, content: {application/json: {schema: {$ref: '#/components/schemas/MarketResult'}}}}}
+  /markets/{marketRef}/fact-end:
+    parameters:
+      - name: marketRef
+        in: path
+        required: true
+        schema: {type: string, pattern: '^mkt_[0-9a-f]{32}$'}
+    post:
+      tags: [market-lifecycle]
+      operationId: endMarketFact
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: {type: string, minLength: 1, maxLength: 128}
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/MarketCommandRequest'}}}}
+      responses: {'200': {description: 形成事实结束, headers: {X-Request-Id: {$ref: '#/components/headers/RequestId'}, Idempotency-Replayed: {$ref: '#/components/headers/IdempotencyReplayed'}}, content: {application/json: {schema: {$ref: '#/components/schemas/MarketResult'}}}}}
+  /markets/{marketRef}/cancel:
+    parameters:
+      - name: marketRef
+        in: path
+        required: true
+        schema: {type: string, pattern: '^mkt_[0-9a-f]{32}$'}
+    post:
+      tags: [market-lifecycle]
+      operationId: cancelMarketBeforeStart
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: {type: string, minLength: 1, maxLength: 128}
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/MarketCommandRequest'}}}}
+      responses: {'200': {description: 开始前取消, headers: {X-Request-Id: {$ref: '#/components/headers/RequestId'}, Idempotency-Replayed: {$ref: '#/components/headers/IdempotencyReplayed'}}, content: {application/json: {schema: {$ref: '#/components/schemas/MarketResult'}}}}}
+  /markets/{marketRef}/terminate:
+    parameters:
+      - name: marketRef
+        in: path
+        required: true
+        schema: {type: string, pattern: '^mkt_[0-9a-f]{32}$'}
+    post:
+      tags: [market-lifecycle]
+      operationId: terminateStartedMarket
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: {type: string, minLength: 1, maxLength: 128}
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/MarketCommandRequest'}}}}
+      responses: {'200': {description: 已开始市集终止, headers: {X-Request-Id: {$ref: '#/components/headers/RequestId'}, Idempotency-Replayed: {$ref: '#/components/headers/IdempotencyReplayed'}}, content: {application/json: {schema: {$ref: '#/components/schemas/MarketResult'}}}}}
+  /markets/{marketRef}/publication:
+    parameters:
+      - name: marketRef
+        in: path
+        required: true
+        schema: {type: string, pattern: '^mkt_[0-9a-f]{32}$'}
+    post:
+      tags: [market-lifecycle]
+      operationId: changeMarketPublication
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: {type: string, minLength: 1, maxLength: 128}
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/MarketPublicationRequest'}}}}
+      responses: {'200': {description: 市集公开状态已变更, headers: {X-Request-Id: {$ref: '#/components/headers/RequestId'}, Idempotency-Replayed: {$ref: '#/components/headers/IdempotencyReplayed'}}, content: {application/json: {schema: {$ref: '#/components/schemas/MarketResult'}}}}}
+  /public/markets:
+    get:
+      tags: [public-market]
+      operationId: listPublicMarkets
+      security: []
+      parameters:
+        - name: pageNum
+          in: query
+          required: false
+          schema: {type: integer, minimum: 1, default: 1}
+        - name: pageSize
+          in: query
+          required: false
+          schema: {type: integer, minimum: 1, maximum: 100, default: 10}
+      responses: {'200': {description: 公共市集分页, headers: {X-Request-Id: {$ref: '#/components/headers/RequestId'}}, content: {application/json: {schema: {$ref: '#/components/schemas/PublicMarketListResult'}}}}}
+  /public/markets/{marketRef}:
+    parameters:
+      - name: marketRef
+        in: path
+        required: true
+        schema: {type: string, pattern: '^mkt_[0-9a-f]{32}$'}
+    get:
+      tags: [public-market]
+      operationId: getPublicMarket
+      security: []
+      responses:
+        '200': {description: 公共市集固定八字段, headers: {X-Request-Id: {$ref: '#/components/headers/RequestId'}}, content: {application/json: {schema: {$ref: '#/components/schemas/PublicMarketResult'}}}}
+        '404': {description: 中性不可访问, headers: {X-Request-Id: {$ref: '#/components/headers/RequestId'}}, content: {application/json: {schema: {$ref: '#/components/schemas/ErrorResult'}}}}
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  headers:
+    RequestId:
+      description: 请求关联标识；响应体不重复携带该字段。
+      required: true
+      schema: {type: string, minLength: 1, maxLength: 128}
+    IdempotencyReplayed:
+      description: 是否从七日 MySQL 幂等窗口回放。
+      schema: {type: string, enum: ['true', 'false']}
+  schemas:
+    OrganizerCertificationSubmissionRequest:
+      type: object
+      required: [expectedVersion, materials]
+      additionalProperties: false
+      properties:
+        expectedVersion: {type: integer, minimum: 0}
+        materials:
+          type: array
+          minItems: 1
+          maxItems: 3
+          items:
+            type: object
+            required: [materialCode]
+            additionalProperties: false
+            properties:
+              materialCode: {type: string, pattern: '^MAT-ORG-00[1-3]$'}
+              objectRef: {type: string, pattern: '^obj_[0-9a-f]{32}$', maxLength: 256}
+              materialVersion: {type: integer, minimum: 1}
+              structuredFacts:
+                type: object
+                description: 'Closed 02A registry; MAT-ORG-001: registrationSubject, unifiedSocialCreditCode, organizationName, legalRepresentative, registrationStatus; MAT-ORG-002: platformContactPerson, platformContactMethod; MAT-ORG-003: authorizedPerson, authorizationScope, authorizationTerm. Unknown, inapplicable, empty, case-variant, whitespace-padded, and duplicate keys are rejected.'
+                maxProperties: 100
+                additionalProperties: {type: string}
+        correctionNote: {type: string, maxLength: 2000}
+        sourceCaseRef: {type: string, pattern: '^case_[0-9a-f]{32}$'}
+    OrganizerCertificationMultipartSubmissionRequest:
+      type: object
+      required: [expectedVersion, materials]
+      additionalProperties: false
+      properties:
+        expectedVersion: {type: integer, minimum: 0}
+        materials:
+          type: array
+          minItems: 1
+          maxItems: 3
+          items:
+            type: object
+            required: [materialCode, file]
+            additionalProperties: false
+            properties:
+              materialCode: {type: string, pattern: '^MAT-ORG-00[1-3]$'}
+              materialVersion: {type: integer, minimum: 1}
+              file: {type: string, format: binary, description: 'PDF/JPEG/PNG; maximum 10 MiB.'}
+              structuredFactsJson: {type: string, maxLength: 20000, description: 'JSON object using the same closed 02A structuredFacts registry; unknown, inapplicable, empty, case-variant, whitespace-padded, and duplicate keys are rejected.'}
+        correctionNote: {type: string, maxLength: 2000}
+        sourceCaseRef: {type: string, pattern: '^case_[0-9a-f]{32}$'}
+    OrganizerCertificationDecisionRequest:
+      type: object
+      required: [caseRef, expectedVersion, decisionCode, reason]
+      additionalProperties: false
+      properties:
+        caseRef: {type: string, pattern: '^case_[0-9a-f]{32}$'}
+        expectedVersion: {type: integer, minimum: 0}
+        decisionCode: {type: string, enum: [CORRECTION_REQUIRED, APPROVED, REJECTED]}
+        reason: {type: string, minLength: 1, maxLength: 2000}
+        validFrom: {type: string, format: date-time, description: '仅 APPROVED 允许。'}
+        validUntil: {type: string, format: date-time, description: '仅 APPROVED 允许。'}
+    OrganizerCertificationInvalidationRequest:
+      type: object
+      required: [expectedVersion, reasonCode, reason]
+      additionalProperties: false
+      properties:
+        expectedVersion: {type: integer, minimum: 0}
+        reasonCode: {type: string, enum: [EXPIRED, INVALIDATED, WITHDRAWN, REVOKED, SUBSTANTIVE_CHANGE]}
+        reason: {type: string, minLength: 1, maxLength: 2000}
+        occurredAt: {type: string, format: date-time}
+    MarketApplicationPolicyRequest:
+      type: object
+      required: [conditionCodes, materialCategoryCodes]
+      additionalProperties: false
+      properties:
+        conditionCodes: {type: array, maxItems: 50, items: {type: string, pattern: '^[A-Z0-9_.-]{1,64}$'}}
+        materialCategoryCodes: {type: array, maxItems: 50, items: {type: string, pattern: '^MAT-[A-Z0-9]+-[0-9]{3}$'}}
+    CreateMarketRequest:
+      type: object
+      required: [displayName, categoryCode, regionCode, plannedStartAt, plannedEndAt, applicationPolicy]
+      additionalProperties: false
+      properties:
+        displayName: {type: string, minLength: 1, maxLength: 200}
+        categoryCode: {type: string, enum: [FOOD_MARKET]}
+        regionCode: {type: string, enum: [JINHUA_JINDONG]}
+        venueSummary: {type: [string, 'null'], maxLength: 500}
+        plannedStartAt: {type: string, format: date-time}
+        plannedEndAt: {type: string, format: date-time}
+        applicationPolicy: {$ref: '#/components/schemas/MarketApplicationPolicyRequest'}
+    UpdateMarketRequest:
+      type: object
+      required: [expectedVersion]
+      additionalProperties: false
+      properties:
+        expectedVersion: {type: integer, minimum: 0}
+        displayName: {type: string, minLength: 1, maxLength: 200}
+        venueSummary: {type: [string, 'null'], maxLength: 500}
+        plannedStartAt: {type: [string, 'null'], format: date-time}
+        plannedEndAt: {type: [string, 'null'], format: date-time}
+        applicationPolicy: {$ref: '#/components/schemas/MarketApplicationPolicyRequest'}
+    MarketCommandRequest:
+      type: object
+      required: [expectedVersion, reason]
+      additionalProperties: false
+      properties:
+        expectedVersion: {type: integer, minimum: 0}
+        reason: {type: string, minLength: 1, maxLength: 2000}
+        occurredAt: {type: [string, 'null'], format: date-time}
+    MarketPublicationRequest:
+      type: object
+      required: [expectedVersion, action]
+      additionalProperties: false
+      properties:
+        expectedVersion: {type: integer, minimum: 0}
+        action: {type: string, enum: [PUBLISH, WITHDRAW]}
+        reason: {type: [string, 'null'], maxLength: 2000}
+    PublicMarket:
+      type: object
+      required: [marketRef, displayName, categoryCode, regionCode, venueSummary, plannedStartAt, plannedEndAt, demoDataFlag]
+      properties:
+        marketRef: {type: string}
+        displayName: {type: string}
+        categoryCode: {type: string}
+        regionCode: {type: string}
+        venueSummary: {type: [string, 'null']}
+        plannedStartAt: {type: string, format: date-time}
+        plannedEndAt: {type: string, format: date-time}
+        demoDataFlag: {type: boolean}
+    ApplicationPolicy:
+      type: object
+      additionalProperties: false
+      required: [policyRef, conditionCodes, materialCategoryCodes, policyVersion]
+      properties:
+        policyRef: {type: string}
+        conditionCodes: {type: array, items: {type: string}}
+        materialCategoryCodes: {type: array, items: {type: string}}
+        policyVersion: {type: integer, format: int64, minimum: 0}
+    Market:
+      type: object
+      additionalProperties: false
+      required: [marketRef, organizerRef, displayName, categoryCode, regionCode, lifecycleStatus, applicationStatus, publicStatus, demoDataFlag, marketVersion, reviewerAssignmentStatus]
+      properties:
+        marketRef: {type: string}
+        organizerRef: {type: string}
+        displayName: {type: string}
+        categoryCode: {type: string}
+        regionCode: {type: string}
+        venueSummary: {type: [string, 'null']}
+        plannedStartAt: {type: string, format: date-time}
+        plannedEndAt: {type: string, format: date-time}
+        factStartedAt: {type: [string, 'null'], format: date-time}
+        factEndedAt: {type: [string, 'null'], format: date-time}
+        lifecycleStatus: {type: string}
+        applicationStatus: {type: string}
+        publicStatus: {type: string}
+        demoDataFlag: {type: boolean}
+        marketVersion: {type: integer, format: int64, minimum: 0}
+        reviewerAssignmentStatus: {type: string}
+        applicationPolicy: {oneOf: [{$ref: '#/components/schemas/ApplicationPolicy'}, {type: 'null'}]}
+    MaterialMetadata:
+      type: object
+      additionalProperties: false
+      required: [materialRef, caseRef, materialCode, sha256, sizeBytes]
+      properties:
+        materialRef: {type: string}
+        caseRef: {type: string}
+        materialCode: {type: string}
+        objectRef: {type: [string, 'null']}
+        sha256: {type: string, pattern: '^[0-9a-f]{64}$'}
+        mime: {type: [string, 'null']}
+        sizeBytes: {type: integer, format: int64, minimum: 0}
+    OrganizerCertification:
+      type: object
+      additionalProperties: false
+      required: [organizerRef, currentEffectStatus, materials, version, demoData]
+      properties:
+        organizerRef: {type: string}
+        currentEffectStatus: {type: string}
+        currentCertificationRef: {type: [string, 'null']}
+        currentCaseRef: {type: [string, 'null']}
+        currentValidFrom: {type: [string, 'null'], format: date-time}
+        currentValidUntil: {type: [string, 'null'], format: date-time}
+        processKind: {type: [string, 'null']}
+        processStatus: {type: [string, 'null']}
+        materials: {type: array, items: {$ref: '#/components/schemas/MaterialMetadata'}}
+        version: {type: integer, format: int64, minimum: 0}
+        demoData: {type: boolean}
+    OrganizerCertificationGovernanceEntry:
+      type: object
+      additionalProperties: false
+      required: [organizerId, organizerRef, displayName, currentEffectStatus, version]
+      properties:
+        organizerId: {type: integer, format: int64}
+        organizerRef: {type: string}
+        displayName: {type: string}
+        currentEffectStatus: {type: string}
+        currentCertificationRef: {type: [string, 'null']}
+        currentCaseRef: {type: [string, 'null']}
+        currentValidFrom: {type: [string, 'null'], format: date-time}
+        currentValidUntil: {type: [string, 'null'], format: date-time}
+        processKind: {type: [string, 'null']}
+        processStatus: {type: [string, 'null']}
+        version: {type: integer, format: int64, minimum: 0}
+    OrganizerCertificationHistoryEntry:
+      type: object
+      additionalProperties: false
+      required: [historyRef, organizerRef, toEffectStatus, occurredAt, auditRef]
+      properties:
+        historyRef: {type: string}
+        organizerRef: {type: string}
+        caseRef: {type: [string, 'null']}
+        fromEffectStatus: {type: [string, 'null']}
+        toEffectStatus: {type: string}
+        reasonCode: {type: [string, 'null']}
+        reason: {type: [string, 'null']}
+        occurredAt: {type: string, format: date-time}
+        auditRef: {type: string}
+    MarketListVO:
+      type: object
+      additionalProperties: false
+      required: [records, total, pageNum, pageSize, pages]
+      properties:
+        records: {type: array, items: {$ref: '#/components/schemas/Market'}}
+        total: {type: integer, format: int64, minimum: 0}
+        pageNum: {type: integer, minimum: 1}
+        pageSize: {type: integer, minimum: 1, maximum: 100}
+        pages: {type: integer, minimum: 0}
+    PublicMarketListVO:
+      type: object
+      additionalProperties: false
+      required: [records, total, pageNum, pageSize, pages]
+      properties:
+        records: {type: array, items: {$ref: '#/components/schemas/PublicMarket'}}
+        total: {type: integer, format: int64, minimum: 0}
+        pageNum: {type: integer, minimum: 1}
+        pageSize: {type: integer, minimum: 1, maximum: 100}
+        pages: {type: integer, minimum: 0}
+    OrganizerCertificationGovernanceListVO:
+      type: object
+      additionalProperties: false
+      required: [records, total, pageNum, pageSize, pages]
+      properties:
+        records: {type: array, items: {$ref: '#/components/schemas/OrganizerCertificationGovernanceEntry'}}
+        total: {type: integer, format: int64, minimum: 0}
+        pageNum: {type: integer, minimum: 1}
+        pageSize: {type: integer, minimum: 1, maximum: 100}
+        pages: {type: integer, minimum: 0}
+    OrganizerCertificationHistoryListVO:
+      type: object
+      additionalProperties: false
+      required: [records, total, pageNum, pageSize, pages]
+      properties:
+        records: {type: array, items: {$ref: '#/components/schemas/OrganizerCertificationHistoryEntry'}}
+        total: {type: integer, format: int64, minimum: 0}
+        pageNum: {type: integer, minimum: 1}
+        pageSize: {type: integer, minimum: 1, maximum: 100}
+        pages: {type: integer, minimum: 0}
+    ErrorResult:
+      type: object
+      additionalProperties: false
+      required: [code, msg, data]
+      properties:
+        code: {type: integer, minimum: 400000, maximum: 599999}
+        msg: {type: string}
+        data: {type: 'null'}
+    OrganizerCertificationResult:
+      type: object
+      additionalProperties: false
+      required: [code, msg, data]
+      properties: {code: {type: integer, const: 200}, msg: {type: string}, data: {$ref: '#/components/schemas/OrganizerCertification'}}
+    OrganizerCertificationGovernanceListResult:
+      type: object
+      additionalProperties: false
+      required: [code, msg, data]
+      properties: {code: {type: integer, const: 200}, msg: {type: string}, data: {$ref: '#/components/schemas/OrganizerCertificationGovernanceListVO'}}
+    OrganizerCertificationHistoryListResult:
+      type: object
+      additionalProperties: false
+      required: [code, msg, data]
+      properties: {code: {type: integer, const: 200}, msg: {type: string}, data: {$ref: '#/components/schemas/OrganizerCertificationHistoryListVO'}}
+    MarketResult:
+      type: object
+      additionalProperties: false
+      required: [code, msg, data]
+      properties: {code: {type: integer, const: 200}, msg: {type: string}, data: {$ref: '#/components/schemas/Market'}}
+    MarketListResult:
+      type: object
+      additionalProperties: false
+      required: [code, msg, data]
+      properties: {code: {type: integer, const: 200}, msg: {type: string}, data: {$ref: '#/components/schemas/MarketListVO'}}
+    PublicMarketResult:
+      type: object
+      additionalProperties: false
+      required: [code, msg, data]
+      properties: {code: {type: integer, const: 200}, msg: {type: string}, data: {$ref: '#/components/schemas/PublicMarket'}}
+    PublicMarketListResult:
+      type: object
+      additionalProperties: false
+      required: [code, msg, data]
+      properties: {code: {type: integer, const: 200}, msg: {type: string}, data: {$ref: '#/components/schemas/PublicMarketListVO'}}

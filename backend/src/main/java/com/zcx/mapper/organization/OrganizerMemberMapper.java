@@ -24,9 +24,7 @@ public interface OrganizerMemberMapper extends BaseMapper<OrganizerMember> {
                                                              @Param("accountId") Long accountId,
                                                              @Param("now") LocalDateTime now);
 
-    List<OrganizerMemberRecord> listByOrganizer(@Param("organizerId") Long organizerId,
-                                                @Param("afterId") Long afterId,
-                                                @Param("limit") int limit);
+    List<OrganizerMemberRecord> listByOrganizer(@Param("organizerId") Long organizerId);
 
     OrganizerMember selectByRefAndOrganizerForUpdate(@Param("memberRef") String memberRef,
                                                       @Param("organizerId") Long organizerId);

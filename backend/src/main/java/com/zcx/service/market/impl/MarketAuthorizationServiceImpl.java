@@ -82,8 +82,8 @@ public class MarketAuthorizationServiceImpl implements MarketAuthorizationServic
         String idemScope = "account:" + principal.accountId() + ":market:" + marketRef
                 + ":MARKET_AUTHORIZATION_GRANTED";
         IdempotencyGuard.Decision decision = idempotencyGuard.begin(idemScope, idempotencyKey,
-                Sha256.hex("GRANT_AUTH|" + request.memberRef() + "|" + request.authorizationScopeCode()
-                        + "|" + request.effectiveAt() + "|" + request.expiresAt()));
+                "GRANT_AUTH|" + request.memberRef() + "|" + request.authorizationScopeCode()
+                        + "|" + request.effectiveAt() + "|" + request.expiresAt());
         if (decision.replayed()) {
             MarketAuthorizationRecord replay = marketAuthorizationMapper.selectByRefAndMarket(
                     decision.previous().getResultResourceRef(), scope.market().getId(), scope.organizer().getId());
@@ -170,8 +170,8 @@ public class MarketAuthorizationServiceImpl implements MarketAuthorizationServic
         String idemScope = "account:" + principal.accountId() + ":market:" + marketRef
                 + ":MARKET_AUTHORIZATION_REVOKED:" + authorizationRef;
         IdempotencyGuard.Decision decision = idempotencyGuard.begin(idemScope, idempotencyKey,
-                Sha256.hex("REVOKE_AUTH|" + authorizationRef + "|" + request.expectedVersion()
-                        + "|" + request.reason()));
+                "REVOKE_AUTH|" + authorizationRef + "|" + request.expectedVersion()
+                        + "|" + request.reason());
         if (decision.replayed()) {
             MarketAuthorizationRecord replay = marketAuthorizationMapper.selectByRefAndMarket(
                     authorizationRef, scope.market().getId(), scope.organizer().getId());

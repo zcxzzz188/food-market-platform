@@ -1,6 +1,5 @@
 package com.zcx.service.identity.impl;
 
-import com.zcx.common.exception.ApiException;
 import com.zcx.common.exception.ApiExceptions;
 import com.zcx.common.ref.ExternalRefGenerator;
 import com.zcx.common.ref.Sha256;
@@ -95,7 +94,7 @@ public class AuthenticationServiceImpl implements AuthenticationService {
 
         IdentityViews.CurrentContext context;
         try {
-            context = currentContextService.resolve(account);
+            context = currentContextService.resolve(account.getId(), account.getAccountRef());
         } catch (RuntimeException exception) {
             recordLoginFailure(account, "CONTEXT_UNAVAILABLE");
             throw ApiExceptions.authenticationFailed();
@@ -156,7 +155,7 @@ public class AuthenticationServiceImpl implements AuthenticationService {
         }
         IdentityViews.CurrentContext context;
         try {
-            context = currentContextService.resolve(account);
+            context = currentContextService.resolve(account.getId(), account.getAccountRef());
         } catch (RuntimeException exception) {
             revokeFamilyAfterRollback(claims.familyRef(), "CONTEXT_UNAVAILABLE");
             throw ApiExceptions.refreshRejected();
@@ -221,7 +220,7 @@ public class AuthenticationServiceImpl implements AuthenticationService {
         }
         String scope = "account:" + claims.accountRef() + ":AUTH_LOGOUT";
         IdempotencyGuard.Decision decision = idempotencyGuard.begin(scope, idempotencyKey,
-                Sha256.hex("AUTH_LOGOUT|" + claims.familyRef()));
+                "AUTH_LOGOUT|" + claims.familyRef());
         if (!decision.replayed()) {
             if (current.getRevokedAt() == null) {
                 authRefreshTokenMapper.revokeFamily(claims.familyRef(), LocalDateTime.now(), "LOGOUT");
@@ -230,7 +229,7 @@ public class AuthenticationServiceImpl implements AuthenticationService {
             String role = null;
             if (account != null) {
                 try {
-                    role = currentContextService.resolve(account).role();
+            role = currentContextService.resolve(account.getId(), account.getAccountRef()).role();
                 } catch (RuntimeException ignored) {
                     // Logout still revokes the family when the business context has become unavailable.
                 }

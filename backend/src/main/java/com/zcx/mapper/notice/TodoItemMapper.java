@@ -16,9 +16,7 @@ public interface TodoItemMapper extends BaseMapper<TodoItem> {
                               @Param("organizerId") Long organizerId,
                               @Param("platformOnly") boolean platformOnly,
                               @Param("state") String state,
-                              @Param("afterId") Long afterId,
-                              @Param("now") LocalDateTime now,
-                              @Param("limit") int limit);
+                              @Param("now") LocalDateTime now);
 
     TodoItem selectByRefAndAccountForUpdate(@Param("todoRef") String todoRef,
                                             @Param("accountId") Long accountId,

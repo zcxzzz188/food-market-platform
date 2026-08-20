@@ -1,11 +1,12 @@
 package com.zcx.controller.identity;
 
-import com.zcx.common.api.ApiResponse;
+import com.zcx.common.api.Result;
 import com.zcx.domain.dto.identity.LoginRequest;
 import com.zcx.domain.vo.identity.IdentityViews;
 import com.zcx.service.identity.AuthenticationService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.annotation.Resource;
 import jakarta.validation.Valid;
 import com.zcx.common.exception.ApiExceptions;
 import org.springframework.beans.factory.ObjectProvider;
@@ -21,25 +22,22 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/v1/auth")
 public class IdentityAuthController {
 
-    private final ObjectProvider<AuthenticationService> authenticationService;
-
-    public IdentityAuthController(ObjectProvider<AuthenticationService> authenticationService) {
-        this.authenticationService = authenticationService;
-    }
+    @Resource
+    private ObjectProvider<AuthenticationService> authenticationService;
 
     @PostMapping("/login")
-    public ResponseEntity<ApiResponse<IdentityViews.AuthResponse>> login(
+    public ResponseEntity<Result<IdentityViews.AuthResponse>> login(
             @Valid @RequestBody LoginRequest request,
             HttpServletRequest httpRequest,
             HttpServletResponse httpResponse) {
-        return ResponseEntity.ok(ApiResponse.of(service().login(request, httpRequest, httpResponse)));
+        return ResponseEntity.ok(Result.success(service().login(request, httpRequest, httpResponse)));
     }
 
     @PostMapping("/refresh")
-    public ResponseEntity<ApiResponse<IdentityViews.AuthResponse>> refresh(
+    public ResponseEntity<Result<IdentityViews.AuthResponse>> refresh(
             HttpServletRequest httpRequest,
             HttpServletResponse httpResponse) {
-        return ResponseEntity.ok(ApiResponse.of(service().refresh(httpRequest, httpResponse)));
+        return ResponseEntity.ok(Result.success(service().refresh(httpRequest, httpResponse)));
     }
 
     @PostMapping("/logout")

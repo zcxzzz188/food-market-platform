@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.zcx.mapper.organization.OrganizerCertificationCaseMapper">
+    <sql id="caseColumns">
+        case_ref, organizer_ref, case_kind, case_status, is_current_process AS current_process,
+        submitted_by_account_ref, submitted_at, decided_by_account_ref, decision_code,
+        decision_reason, decided_at, source_case_ref, version
+    </sql>
+
+    <select id="selectByRefAndOrganizerForUpdate" resultType="com.zcx.domain.entity.organization.OrganizerCertificationCase">
+        SELECT <include refid="caseColumns"/>
+        FROM organizer_certification_case
+        WHERE case_ref = #{caseRef}
+          AND organizer_ref = #{organizerRef}
+        FOR UPDATE
+    </select>
+
+    <select id="selectCurrentForUpdate" resultType="com.zcx.domain.entity.organization.OrganizerCertificationCase">
+        SELECT <include refid="caseColumns"/>
+        FROM organizer_certification_case
+        WHERE organizer_ref = #{organizerRef}
+          AND is_current_process = 1
+        ORDER BY submitted_at DESC
+        LIMIT 1
+        FOR UPDATE
+    </select>
+
+    <insert id="insert">
+        INSERT INTO organizer_certification_case (
+            case_ref, organizer_ref, case_kind, case_status, is_current_process,
+            submitted_by_account_ref, submitted_at, decided_by_account_ref, decision_code,
+            decision_reason, decided_at, source_case_ref, version
+        ) VALUES (
+            #{caseRef}, #{organizerRef}, #{caseKind}, #{caseStatus}, #{currentProcess},
+            #{submittedByAccountRef}, #{submittedAt}, #{decidedByAccountRef}, #{decisionCode},
+            #{decisionReason}, #{decidedAt}, #{sourceCaseRef}, #{version}
+        )
+    </insert>
+
+    <update id="update">
+        UPDATE organizer_certification_case
+        SET case_status = #{item.caseStatus},
+            is_current_process = #{item.currentProcess},
+            decided_by_account_ref = #{item.decidedByAccountRef},
+            decision_code = #{item.decisionCode},
+            decision_reason = #{item.decisionReason},
+            decided_at = #{item.decidedAt},
+            version = #{item.version}
+        WHERE case_ref = #{item.caseRef}
+          AND version = #{expectedVersion}
+    </update>
+</mapper>

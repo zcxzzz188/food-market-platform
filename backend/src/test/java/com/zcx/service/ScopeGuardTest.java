@@ -1,5 +1,6 @@
 package com.zcx.service;
 
+import com.zcx.common.exception.BusinessException;
 import com.zcx.domain.query.identity.CurrentRoleRecord;
 import com.zcx.domain.query.organization.OrganizerMemberRecord;
 import com.zcx.domain.entity.identity.UserAccount;
@@ -66,10 +67,10 @@ class ScopeGuardTest {
     void hidesMarketFromAnotherOrganizerWithNeutralNotFound() {
         when(foodMarketMapper.selectByRefAndOrganizer("mkt_abcdef0123456789abcdef0123456789", 100L))
                 .thenReturn(null);
-        var exception = assertThrows(com.zcx.common.exception.ApiException.class,
+        BusinessException exception = assertThrows(BusinessException.class,
                 () -> guard.requireMarketAdmin(new SecurityPrincipal(1L,
                         "acct_0123456789abcdef0123456789abcdef", "fam_0123456789abcdef0123456789abcdef"),
                         "mkt_abcdef0123456789abcdef0123456789"));
-        assertEquals("FORBIDDEN_OR_NOT_FOUND", exception.getCode());
+        assertEquals("FORBIDDEN_OR_NOT_FOUND", exception.getErrorCode().name());
     }
 }

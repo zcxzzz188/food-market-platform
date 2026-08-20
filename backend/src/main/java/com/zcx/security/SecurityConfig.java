@@ -1,10 +1,9 @@
 package com.zcx.security;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.zcx.common.api.ErrorResponse;
-import com.zcx.common.web.RequestIdContext;
+import com.zcx.common.api.Result;
+import com.zcx.common.exception.ErrorCode;
 import java.nio.charset.StandardCharsets;
-import java.util.List;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
@@ -39,7 +38,7 @@ public class SecurityConfig {
             response.setCharacterEncoding(StandardCharsets.UTF_8.name());
             response.setContentType(MediaType.APPLICATION_JSON_VALUE);
             objectMapper.writeValue(response.getOutputStream(),
-                    new ErrorResponse("UNAUTHENTICATED", "身份验证失败。", RequestIdContext.current(), List.of()));
+                    Result.failure(ErrorCode.UNAUTHENTICATED));
         };
     }
 
@@ -50,7 +49,7 @@ public class SecurityConfig {
             response.setCharacterEncoding(StandardCharsets.UTF_8.name());
             response.setContentType(MediaType.APPLICATION_JSON_VALUE);
             objectMapper.writeValue(response.getOutputStream(),
-                    new ErrorResponse("FORBIDDEN", "无权执行该操作。", RequestIdContext.current(), List.of()));
+                    Result.failure(ErrorCode.FORBIDDEN));
         };
     }
 
@@ -70,6 +69,7 @@ public class SecurityConfig {
                 .authorizeHttpRequests(authorize -> authorize
                         .requestMatchers("/api/v1/auth/login", "/api/v1/auth/refresh", "/api/v1/auth/logout")
                         .permitAll()
+                        .requestMatchers("/api/v1/public/**").permitAll()
                         .anyRequest().authenticated());
         jwtFilter.ifAvailable(filter -> {
             try {

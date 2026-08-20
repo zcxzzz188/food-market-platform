@@ -1,9 +1,10 @@
 package com.zcx.controller.notice;
 
-import com.zcx.common.api.ApiResponse;
-import com.zcx.common.api.PageResponse;
+import com.zcx.common.api.Result;
 import com.zcx.common.exception.ApiExceptions;
 import com.zcx.domain.dto.common.ExpectedVersionRequest;
+import com.zcx.domain.dto.notice.NotificationQueryDTO;
+import com.zcx.domain.dto.notice.TodoQueryDTO;
 import com.zcx.domain.vo.audit.AuditViews;
 import com.zcx.domain.vo.market.MarketViews;
 import com.zcx.domain.vo.notice.NoticeViews;
@@ -12,6 +13,7 @@ import com.zcx.security.SecurityPrincipal;
 import com.zcx.security.SecurityPrincipalSupport;
 import com.zcx.service.notice.NoticeService;
 import com.zcx.service.notice.TodoService;
+import jakarta.annotation.Resource;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Pattern;
 import org.springframework.beans.factory.ObjectProvider;
@@ -30,38 +32,32 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/v1")
 public class NoticeController {
 
-    private final ObjectProvider<NoticeService> noticeService;
-    private final ObjectProvider<TodoService> todoService;
+    @Resource
+    private ObjectProvider<NoticeService> noticeService;
 
-    public NoticeController(ObjectProvider<NoticeService> noticeService, ObjectProvider<TodoService> todoService) {
-        this.noticeService = noticeService;
-        this.todoService = todoService;
-    }
+    @Resource
+    private ObjectProvider<TodoService> todoService;
 
     @GetMapping("/me/notifications")
-    public PageResponse<NoticeViews.Notification> notifications(
+    public Result<NoticeViews.NotificationListVO> notifications(
             @AuthenticationPrincipal SecurityPrincipal principal,
-            @RequestParam(name = "page[after]", required = false) String after,
-            @RequestParam(name = "page[size]", required = false) Integer size,
-            @RequestParam(required = false) Boolean unread) {
-        return notice().list(SecurityPrincipalSupport.require(principal), after, size, unread);
+            @Valid NotificationQueryDTO query) {
+        return Result.success(notice().list(SecurityPrincipalSupport.require(principal), query));
     }
 
     @GetMapping("/me/todos")
-    public PageResponse<NoticeViews.TodoItem> todos(
+    public Result<NoticeViews.TodoListVO> todos(
             @AuthenticationPrincipal SecurityPrincipal principal,
-            @RequestParam(name = "page[after]", required = false) String after,
-            @RequestParam(name = "page[size]", required = false) Integer size,
-            @RequestParam(required = false) String state) {
-        return todo().list(SecurityPrincipalSupport.require(principal), after, size, state);
+            @Valid TodoQueryDTO query) {
+        return Result.success(todo().list(SecurityPrincipalSupport.require(principal), query));
     }
 
     @PostMapping("/todos/{todoRef}/acknowledge")
-    public ResponseEntity<ApiResponse<NoticeViews.TodoItem>> acknowledge(
+    public ResponseEntity<Result<NoticeViews.TodoItem>> acknowledge(
             @AuthenticationPrincipal SecurityPrincipal principal,
             @PathVariable @Pattern(regexp = "^todo_[0-9a-f]{32}$") String todoRef,
             @Valid @RequestBody ExpectedVersionRequest request) {
-        return ResponseEntity.ok(ApiResponse.of(todo().acknowledge(
+        return ResponseEntity.ok(Result.success(todo().acknowledge(
                 SecurityPrincipalSupport.require(principal), todoRef, request.expectedVersion())));
     }
 

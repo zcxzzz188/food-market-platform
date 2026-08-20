@@ -7,6 +7,14 @@ mybatis-plus:
       table-underline: true
       id-type: auto
 
+app:
+  object-storage:
+    endpoint: ${APP_OBJECT_STORAGE_ENDPOINT:}
+    bucket: ${APP_OBJECT_STORAGE_BUCKET:food-market-platform-private}
+    access-key: ${APP_OBJECT_STORAGE_ACCESS_KEY:}
+    secret-key: ${APP_OBJECT_STORAGE_SECRET_KEY:}
+    region: ${APP_OBJECT_STORAGE_REGION:us-east-1}
+
 security:
   jwt:
     enabled: ${APP_JWT_ENABLED:false}

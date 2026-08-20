@@ -79,8 +79,8 @@ public class ReviewerAssignmentServiceImpl implements ReviewerAssignmentService 
         String idemScope = "account:" + principal.accountId() + ":market:" + marketRef
                 + ":ACTIVITY_REVIEWER_ASSIGNED";
         IdempotencyGuard.Decision decision = idempotencyGuard.begin(idemScope, idempotencyKey,
-                Sha256.hex("ASSIGN_REVIEWER|" + request.memberRef() + "|" + request.assignedAt()
-                        + "|" + request.changeReason() + "|" + request.expectedVersion()));
+                "ASSIGN_REVIEWER|" + request.memberRef() + "|" + request.assignedAt()
+                        + "|" + request.changeReason() + "|" + request.expectedVersion());
         if (decision.replayed()) {
             ReviewerAssignmentRecord replay = assignmentMapper.selectByRefAndMarket(
                     decision.previous().getResultResourceRef(), scope.market().getId(), scope.organizer().getId());

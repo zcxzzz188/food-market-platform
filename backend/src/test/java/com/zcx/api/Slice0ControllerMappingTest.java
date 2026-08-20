@@ -14,6 +14,26 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 @SpringBootTest(properties = "spring.autoconfigure.exclude=org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration")
 class Slice0ControllerMappingTest {
 
+    private static final Set<String> SLICE1_PATHS = Set.of(
+            "/api/v1/organizers", "/api/v1/organizers/{organizerRef}/certification",
+            "/api/v1/organizers/{organizerRef}/certification/history",
+            "/api/v1/organizers/{organizerRef}/certification/corrections",
+            "/api/v1/organizers/{organizerRef}/certification/updates",
+            "/api/v1/organizers/{organizerRef}/certification/reauthentication",
+            "/api/v1/organizers/{organizerRef}/certification/decision",
+            "/api/v1/organizers/{organizerRef}/certification/invalidation",
+            "/api/v1/organizers/{organizerRef}/certification/materials/{materialRef}",
+            "/api/v1/markets", "/api/v1/markets/{marketRef}",
+            "/api/v1/markets/{marketRef}/application-open",
+            "/api/v1/markets/{marketRef}/application-stop",
+            "/api/v1/markets/{marketRef}/ready-to-start",
+            "/api/v1/markets/{marketRef}/start",
+            "/api/v1/markets/{marketRef}/fact-end",
+            "/api/v1/markets/{marketRef}/cancel",
+            "/api/v1/markets/{marketRef}/terminate",
+            "/api/v1/markets/{marketRef}/publication",
+            "/api/v1/public/markets", "/api/v1/public/markets/{marketRef}");
+
     @Autowired
     private RequestMappingHandlerMapping handlerMapping;
 
@@ -22,6 +42,7 @@ class Slice0ControllerMappingTest {
         Set<String> paths = handlerMapping.getHandlerMethods().keySet().stream()
                 .flatMap(info -> info.getPatternValues().stream())
                 .filter(path -> path.startsWith("/api/v1/"))
+                .filter(path -> !SLICE1_PATHS.contains(path))
                 .collect(Collectors.toSet());
         assertEquals(15, paths.size());
         assertTrue(paths.contains("/api/v1/auth/login"));
@@ -29,7 +50,8 @@ class Slice0ControllerMappingTest {
         assertTrue(paths.contains("/api/v1/markets/{marketRef}/reviewer-assignments"));
         assertTrue(paths.contains("/api/v1/todos/{todoRef}/acknowledge"));
         long operations = handlerMapping.getHandlerMethods().keySet().stream()
-                .filter(info -> info.getPatternValues().stream().anyMatch(path -> path.startsWith("/api/v1/")))
+                .filter(info -> info.getPatternValues().stream().anyMatch(path ->
+                        path.startsWith("/api/v1/") && !SLICE1_PATHS.contains(path)))
                 .count();
         assertEquals(16, operations);
     }

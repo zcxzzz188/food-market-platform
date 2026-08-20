@@ -1,6 +1,7 @@
 package com.zcx.domain.vo.organization;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
 /** 组织成员资源视图。 */
 public final class OrganizationViews {
@@ -16,5 +17,12 @@ public final class OrganizationViews {
                                   LocalDateTime revokedAt,
                                   boolean current,
                                   long version) {
+    }
+
+    public record OrganizerMemberListVO(List<OrganizerMember> records,
+                                        Long total,
+                                        Integer pageNum,
+                                        Integer pageSize,
+                                        Integer pages) {
     }
 }

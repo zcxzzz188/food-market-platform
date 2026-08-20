@@ -11,9 +11,13 @@ public final class Sha256 {
     }
 
     public static String hex(String value) {
+        return hex(value.getBytes(StandardCharsets.UTF_8));
+    }
+
+    public static String hex(byte[] value) {
         try {
             byte[] digest = MessageDigest.getInstance("SHA-256")
-                    .digest(value.getBytes(StandardCharsets.UTF_8));
+                    .digest(value);
             StringBuilder result = new StringBuilder(digest.length * 2);
             for (byte item : digest) {
                 result.append(String.format("%02x", item));

@@ -24,6 +24,14 @@
 >
 > 本文件不创建 Controller、Service、Mapper、Flyway 或测试实现代码，不执行数据库、构建、启动和 Git 写操作。
 
+> **2026-08-19 正式批准/冻结修订说明（变更标识：NEW_CHANGE_CANDIDATE）**
+>
+> - `OLD_FORMAL_BASELINE`：2026-08-14 正式批准、正式生效的 Slice 0 设计合同；上述历史批准记录完整保留。
+> - `CURRENT_CHANGE_STATUS`：`FORMALLY_APPROVED_AND_FROZEN`；`CHAT_INDEPENDENT_REVIEW=A`；`FORMAL_APPROVAL=PASS`；`FORMAL_FREEZE=PASS`；项目负责人已正式批准。
+> - `CURRENT_CHANGE_SCOPE`：仅同步统一 `Result<T>`、响应头 `X-Request-Id`、`pageNum/pageSize` 分页和后续 OpenAPI 更新要求。
+> - 本变更已正式批准并冻结，不改变 Slice 0 业务、安全、租户、数据库、事务、审计、通知和既有实施授权边界。
+> - 本文件中的旧 OpenAPI YAML 继续作为 `OLD_FORMAL_BASELINE` 历史证据原样保留；实际 OpenAPI 实现本轮未修改。后续必须据 2026-08-19 新正式合同重新生成并校验实际 OpenAPI，旧 YAML 不得继续作为新实现合同。
+
 ## 0. 范围、依据与边界
 
 ### 0.1 本轮范围
@@ -295,7 +303,7 @@ Access/Refresh 均使用 `RS256`，RSA 密钥至少 2048 bit，JWT Header 的 `k
 | 422 | `REVIEWER_NOT_AUTHORIZED`、`ACTIVITY_NOT_ELIGIBLE` | 结构合法但业务前置或责任条件不满足；隐藏对象、跨租户或当前主体不可见的私有目标不得使用 422，仍按中性 404 处理 |
 | 500/503 | `INTERNAL_ERROR`、`DEPENDENCY_UNAVAILABLE`、`REQUIRED_TODO_UNAVAILABLE` | 系统/数据库/安全依赖失败；关键待办无法与业务事实同事务落库时拒绝并回滚；不返回内部原因 |
 
-所有错误至少有 `code`、中性 `message`、`requestId`；字段校验错误可有 `fieldErrors`。未授权目标不带 `resourceRef`，授权用户在并发冲突时才可带当前操作所需的最小引用。
+表中的字符串错误标识继续作为迁移映射、日志和审计语义保留，不直接作为新响应体 `code`。新候选错误响应统一为 `Result<Void>`，JSON 字段严格为整数 `code`、中性 `msg`、`data: null`；`code` 采用六位 `HHHSSS`，前三位必须等于实际 HTTP 错误状态，后三位为该状态类别内永久稳定且不得复用的语义序号。每个既有字符串错误标识必须逐项映射到一个稳定整数码，禁止临时散落数字。成功与失败都必须在响应头返回 `X-Request-Id`，响应体不得包含 `requestId`、`message`、`fieldErrors`、`details` 或内部引用。所有失败 `Result` 的 `data` 均为 `null`；并发冲突不得通过错误 body 返回当前对象、版本或详情。授权调用方如需最新当前状态或版本，必须通过已有受授权查询接口重新读取；不新增响应头、字段、endpoint 或业务合同，`409 CONCURRENCY_CONFLICT` 语义保持不变。
 
 ## A.7 审计方案
 
@@ -331,7 +339,7 @@ Slice 0 只开放以下三个资源限定 `GET` 历史路径，不提供 `/audit
 2. `GET /markets/{marketRef}/authorizations/{authorizationRef}/history`：读取该活动授权/撤回历史；本组织管理员可读，当前拥有该活动相应协助范围的工作人员只读其授权范围内资源。
 3. `GET /markets/{marketRef}/reviewer-assignments/{assignmentRef}/history`：读取该活动责任指定/变更历史；本组织管理员和该活动当前有效授权范围内的工作人员可读。
 
-平台管理员只能在其已裁决的平台治理范围内读取上述具体资源；平台认证审核员、食品商户和游客没有 Slice 0 私有授权历史读取权。以上均不新增角色。查询必须先按路径资源和 `organizer_id`/`market_id` 定位，再按 `page[after]`、`page[size]`、可选 `from`/`to`/`action` 过滤；结果只返回 `auditRef`、动作、结果、最小角色快照、受控原因、时间和必要版本。路径资源不存在、跨租户或当前主体无原始范围时使用等价的 `404 FORBIDDEN_OR_NOT_FOUND`，不得从状态、错误消息、数量或响应字段推断对象存在性。
+平台管理员只能在其已裁决的平台治理范围内读取上述具体资源；平台认证审核员、食品商户和游客没有 Slice 0 私有授权历史读取权。以上均不新增角色。查询必须先按路径资源和 `organizer_id`/`market_id` 定位，再按 `pageNum`、`pageSize`、可选 `from`/`to`/`action` 过滤；`pageNum` 默认 1，`pageSize` 默认 10、最大 100。结果使用资源专属业务列表 VO，包含 `records`、`total`、`pageNum`、`pageSize`、`pages`，其中记录只返回 `auditRef`、动作、结果、最小角色快照、受控原因、时间和必要版本；不得向 API 暴露 PageHelper、MyBatis-Plus 或其他框架分页对象。路径资源不存在、跨租户或当前主体无原始范围时使用等价的中性 404，响应体整数错误码前三位为 `404`，不得从状态、错误消息、数量或响应字段推断对象存在性。
 
 ## A.8 NOTICE 方案与“失败不回滚业务结果”
 
@@ -658,9 +666,34 @@ V1 若尚未在任何共享/正式环境执行，可在实现任务中合并检�
 
 ---
 
-# C. OpenAPI 3.1 候选
+# C. OpenAPI 3.1 合同
 
-## C.1 公共骨架和计数
+## C.0 2026-08-19 正式批准/冻结：统一响应、请求标识与分页替换合同
+
+本节已于 2026-08-19 经 Chat 最终独立复核 A 和项目负责人正式批准、生效并冻结，只同步公共技术合同，不重开 Slice 0 路径、角色、权限、状态、事务或业务语义设计。该正式状态不表示实际 OpenAPI 或代码已经同步。
+
+### C.0.1 响应与错误
+
+- 除文件下载、SSE、流式响应等明确不适合 JSON 包络的端点外，成功和失败 JSON 均使用 `Result<T>`；字段严格为 `code: Integer`、`msg: String`、`data: T`。
+- `Result.success()` 和 `Result.success(data)` 的响应体 `code` 固定为 `200`，表示业务成功；实际 HTTP 状态仍按合同使用 200/201/202/204 等语义，不得把所有失败改成 HTTP 200。
+- 失败由 `BusinessException`、`ErrorCode` 和 `GlobalExceptionHandler` 统一转换；错误 `code` 使用六位 `HHHSSS`，前三位等于实际 HTTP 错误状态，后三位为该状态类别内稳定且永久不得复用的语义序号。`ErrorCode` 至少包含 `Integer code`、`HttpStatus httpStatus`、`String defaultMsg`。
+- 错误体严格为 `code`、`msg`、`data: null`。既有 `VALIDATION_FAILED`、`FORBIDDEN_OR_NOT_FOUND` 等字符串标识保留为迁移注册表/日志/审计语义，并在实施前逐项映射到稳定整数码。
+- 成功、失败和不使用 JSON 包络的特殊响应都必须返回响应头 `X-Request-Id`。请求标识进入 MDC 和日志链路，响应体不得出现 `requestId`。
+
+### C.0.2 分页与业务 VO
+
+- 分页查询统一接收 `pageNum` 和 `pageSize`；默认值分别为 1 和 10，`pageSize` 最大 100。`page[after]`、`page[size]` 和游标分页退出当前正式合同，不提供新旧双合同。
+- 实现可使用 PageHelper 完成数据库分页，但 Controller、DTO、VO 和 OpenAPI 不得暴露 PageHelper `PageInfo`、MyBatis-Plus `IPage/Page` 或其他框架类型。
+- 每个分页端点返回资源专属 `XxxListVO`，且分页字段固定为 `records`、`total`、`pageNum`、`pageSize`、`pages`；不得建立或暴露通用 `PageDTO`、`PageVO`、`PageResult`、`CommonPage`、`Envelope` 等公共分页包络。
+- 对同一条查询，禁止同时使用 PageHelper 与 MyBatis-Plus `PaginationInnerInterceptor`，避免重复分页和计数偏差。
+
+### C.0.3 OpenAPI 后续同步门禁
+
+- 下方 YAML 是 `OLD_FORMAL_BASELINE` 历史片段，其旧包络、正文 `requestId` 和游标参数不属于 2026-08-19 新正式合同。
+- 本轮不修改 `backend/src/main/resources/openapi/**` 或其他实际 OpenAPI 文件，`OPENAPI_IMPLEMENTATION_CHANGED=NO`。
+- 后续必须把全部受影响操作和组件同步为本节正式合同，重新校验路径/operationId/local ref/响应头/状态码/示例；完成前不得报告 OpenAPI 已同步或实现验收通过。
+
+## C.1 OLD_FORMAL_BASELINE：公共骨架和计数（历史保留）
 
 本候选建立项目级 OpenAPI 3.1 骨架，并把 Slice 0 所需认证和资源限定历史一起闭合；不扩展到后续业务能力：
 
@@ -669,9 +702,9 @@ V1 若尚未在任何共享/正式环境执行，可在实现任务中合并检�
 - **2 个内部契约**：`RecordRequiredAudit(event)`、`SchedulePostCommitNotification(committedEvent, todoRef)`；它们不是外部 HTTP 路径，关键 `todo_item` 不由第二个契约补建。
 - 不新增 `/audit/all`、通用 `targetType` 审计路径或后续组织/市集生命周期接口。
 
-## C.2 OpenAPI 3.1 骨架片段
+## C.2 OLD_FORMAL_BASELINE：OpenAPI 3.1 骨架片段（历史保留）
 
-以下是已承接 Chat 正式决定的 Slice 0 公共骨架；`/api/v1`、外部引用格式、分页/幂等边界和认证密码学参数均按本包冻结。
+以下是 2026-08-14 已承接 Chat 正式决定的 Slice 0 历史公共骨架。它保留 `/api/v1`、外部引用格式、旧分页/包络和认证密码学参数的批准证据；其中与 C.0 冲突的旧分页、旧响应包络和正文 `requestId` 仅作历史留存，不得作为新候选获批后的实现依据。
 
 ```yaml
 openapi: 3.1.0
@@ -1359,7 +1392,7 @@ components:
 
 ### C.3 Slice 0 响应和验证补充
 
-所有成功响应采用现有 API 候选的 `data` + `requestId` 包络。`data` 只返回：
+除二进制、SSE、流式响应等明确例外外，所有成功 JSON 响应采用 C.0 的 `Result<T>`；`data` 只返回：
 
 - 当前上下文：账户外部引用、一个固定当前角色、组织/活动最小引用、当前责任摘要；不返回凭据和完整授权图；
 - 成员：外部引用、组织归属、有效时间、当前标记、版本和最小目标摘要；组织成员不返回或接受成员范围代码。活动授权：外部引用、活动归属、`APPLICATION_REVIEW_ASSIST`/`ONSITE_OPERATION_ASSIST` 之一、有效时间、当前标记、版本和最小目标摘要；责任：外部引用、责任成员、有效时间、当前标记、版本和最小目标摘要；
@@ -1367,7 +1400,7 @@ components:
 
 请求验证由三层分工：
 
-1. OpenAPI/Bean Validation：格式、长度、必填、时间格式、枚举和 `additionalProperties=false`；外部引用必须符合类型前缀加 32 位小写十六进制；`page[size]` 默认 20、最大 100；
+1. OpenAPI/Bean Validation：格式、长度、必填、时间格式、枚举和 `additionalProperties=false`；外部引用必须符合类型前缀加 32 位小写十六进制；`pageNum` 默认 1，`pageSize` 默认 10、最大 100；
 2. Service：账户/组织/活动/成员关系、角色、固定上下文、有效期、当前责任、版本、范围和状态；认证 Service 负责凭据、Refresh 轮换、CSRF 和会话家族状态；
 3. MySQL：PK、FK、UNIQUE、NOT NULL、当前唯一、审计事件唯一、关键待办事件唯一和 Refresh 哈希/家族事实唯一。
 
@@ -1377,7 +1410,7 @@ components:
 
 ## C.4 JWT Security 方案在 OpenAPI 中的表达
 
-`bearerAuth` 表达 RS256 Access JWT；`refreshCookie` 表达 Refresh JWT 只能通过 Cookie 传输，刷新和退出额外要求 `X-CSRF-Token`。OpenAPI 已冻结：
+`bearerAuth` 表达 RS256 Access JWT；`refreshCookie` 表达 Refresh JWT 只能通过 Cookie 传输，刷新和退出额外要求 `X-CSRF-Token`。以下安全语义沿用旧正式冻结合同；响应和分页按 C.0 新正式合同替换，实际 OpenAPI 仍待后续同步：
 
 - `/auth/login` 为公开路径，只接收登录标识和密码；成功返回 Access Token、固定当前上下文，并通过 `Set-Cookie` 返回生产属性为 HttpOnly/Secure/SameSite=Strict/Path=/api/v1/auth/无 Domain 的 Refresh/CSRF Cookie；失败统一 `401 AUTHENTICATION_FAILED`。
 - `/auth/refresh` 验证 Cookie 中的 RS256 Refresh JWT，按 `jti`/哈希锁定并轮换 `auth_refresh_token`，Access TTL 固定 15 分钟，Refresh family 绝对有效期固定 7 天且轮换不延长；成功返回新 Access Token 和新的 Cookie；重放统一 `401 REFRESH_REJECTED` 并撤销 Token 家族。
@@ -1385,11 +1418,11 @@ components:
 - 受保护资源必须使用 `bearerAuth`；客户端声明的 role/organizer/market/tenantId 不进入授权合同。Access `sid`、账户状态、五角色、成员/活动授权和当前责任均由 MySQL 回源裁决。
 - 所有安全重试业务写操作均要求 `Idempotency-Key`，服务端 SHA-256 哈希在 MySQL 保留 7 天；回放只写 `Idempotency-Replayed: true|false`，不修改业务响应 body。
 
-`/api/v1` 为 Slice 0 正式前缀；`page[size]` 默认 20、最大 100；HTTP 422 仅用于结构合法但业务前置不满足，隐藏对象/跨租户始终使用中性 404。
+`/api/v1` 为 Slice 0 正式前缀；`pageNum` 默认 1，`pageSize` 默认 10、最大 100；HTTP 422 仅用于结构合法但业务前置不满足，隐藏对象/跨租户始终使用中性 404。
 
 ## C.5 最小接口示例
 
-示例只用于说明响应包络和最小披露，不代表真实账户、组织、活动或 Token。
+示例只用于说明 C.0 新候选响应包络、响应头和最小披露，不代表真实账户、组织、活动或 Token。
 
 ```http
 POST /api/v1/auth/login HTTP/1.1
@@ -1402,9 +1435,10 @@ Content-Type: application/json
 HTTP/1.1 200 OK
 Set-Cookie: refresh_token=<opaque-jwt>; Path=/api/v1/auth; HttpOnly; Secure; SameSite=Strict
 Set-Cookie: csrf_token=<csrf-value>; Path=/api/v1/auth; Secure; SameSite=Strict
+X-Request-Id: req_demo_login
 Content-Type: application/json
 
-{"data":{"accessToken":"<access-jwt>","tokenType":"Bearer","expiresIn":900,"context":{"accountRef":"acct_0123456789abcdef0123456789abcdef","role":"ORGANIZER_ADMIN","organizer":{"type":"organizer","ref":"org_11111111111111111111111111111111"},"market":null,"currentReviewerAssignment":null,"scopeConfirmed":true}},"requestId":"req_demo_login"}
+{"code":200,"msg":"success","data":{"accessToken":"<access-jwt>","tokenType":"Bearer","expiresIn":900,"context":{"accountRef":"acct_0123456789abcdef0123456789abcdef","role":"ORGANIZER_ADMIN","organizer":{"type":"organizer","ref":"org_11111111111111111111111111111111"},"market":null,"currentReviewerAssignment":null,"scopeConfirmed":true}}}
 ```
 
 ```http
@@ -1420,15 +1454,16 @@ Authorization: Bearer <access-token>
 
 ```json
 {
+  "code": 200,
+  "msg": "success",
   "data": {
-  "accountRef": "acct_0123456789abcdef0123456789abcdef",
+    "accountRef": "acct_0123456789abcdef0123456789abcdef",
     "role": "ORGANIZER_ADMIN",
     "organizer": {"type": "organizer", "ref": "org_11111111111111111111111111111111"},
     "market": {"type": "market", "ref": "mkt_22222222222222222222222222222222"},
     "currentReviewerAssignment": null,
     "scopeConfirmed": true
-  },
-  "requestId": "req_demo_001"
+  }
 }
 ```
 
@@ -1443,22 +1478,24 @@ Content-Type: application/json
 
 ```json
 {
-  "code": "FORBIDDEN_OR_NOT_FOUND",
-  "message": "目标不可访问。",
-  "requestId": "req_demo_002"
+  "code": 404001,
+  "msg": "目标不可访问。",
+  "data": null
 }
 ```
 
-最后一个响应可同时表示“B 组织对象存在但 A 无权”与“目标引用不存在”，不得通过错误差异泄露对象存在性。
+最后一个响应同时返回 `X-Request-Id: req_demo_002` 响应头，可表示“B 组织对象存在但 A 无权”与“目标引用不存在”，不得通过错误差异泄露对象存在性；`FORBIDDEN_OR_NOT_FOUND` 作为服务端稳定语义映射到示例整数码，不进入响应体。
 
 ```http
-GET /api/v1/markets/mkt_22222222222222222222222222222222/reviewer-assignments/asg_44444444444444444444444444444444/history?page[size]=20 HTTP/1.1
+GET /api/v1/markets/mkt_22222222222222222222222222222222/reviewer-assignments/asg_44444444444444444444444444444444/history?pageNum=1&pageSize=10 HTTP/1.1
 Authorization: Bearer <access-token>
 ```
 
 ```json
-{"data":[{"auditRef":"aud_55555555555555555555555555555555","actionCode":"ACTIVITY_REVIEWER_ASSIGNED","resultCode":"SUCCESS","actorRole":"ORGANIZER_ADMIN","reasonCode":"HANDOVER","occurredAt":"2026-08-14T10:00:00+08:00","version":3}],"page":{"nextAfter":null,"size":1},"requestId":"req_demo_history"}
+{"code":200,"msg":"success","data":{"records":[{"auditRef":"aud_55555555555555555555555555555555","actionCode":"ACTIVITY_REVIEWER_ASSIGNED","resultCode":"SUCCESS","actorRole":"ORGANIZER_ADMIN","reasonCode":"HANDOVER","occurredAt":"2026-08-14T10:00:00+08:00","version":3}],"total":1,"pageNum":1,"pageSize":10,"pages":1}}
 ```
+
+历史查询响应同时返回 `X-Request-Id: req_demo_history` 响应头。
 
 ---
 
@@ -1504,7 +1541,7 @@ Authorization: Bearer <access-token>
 | S0-AUD-001 | audit | 成员授权、撤回、活动授权、责任指定、Todo acknowledge 成功 | 每个关键动作与业务事实同事务追加：主体、当时角色快照、目标、组织/活动范围、前后版本、结果、原因、时间、requestId |
 | S0-AUD-002 | audit negative | A 尝试访问 B、撤权后再次操作、并发冲突、幂等异语义 | 记录拒绝/冲突类别但不记录 B 的敏感详情；旧授权/责任审计仍保留 |
 | S0-AUD-003 | audit failure | 让 `RequiredAuditService` 写入失败 | 业务事实事务整体回滚；客户端收到受控系统失败，不得出现无审计的成功关系 |
-| S0-AUD-004 | audit read | A 管理员读取 A 成员、A 活动授权和 A 责任指定的三个 `/history` 路径 | `200` 只返回资源限定的动作/结果/最小角色/原因/时间；按 `page[after]`、时间和动作过滤；不返回万能审计数据 |
+| S0-AUD-004 | audit read | A 管理员读取 A 成员、A 活动授权和 A 责任指定的三个 `/history` 路径 | `200` 的 `Result<XxxListVO>` 只返回资源限定的动作/结果/最小角色/原因/时间；按 `pageNum`、`pageSize`、时间和动作过滤；响应头含 `X-Request-Id`；不返回万能审计数据 |
 | S0-AUD-005 | audit read isolation | A 读取 B 的成员/授权/责任历史和随机引用 | 统一 `403/404` 合同；不泄露 B 对象是否存在、全局审计数量或其他租户 actor 详情 |
 | S0-AUD-006 | audit scope | 工作人员、商户、认证审核员分别访问不属于其原始授权范围的历史；尝试 `targetType`、`tenantId` 或 `/audit/all` | 角色/原范围门禁生效；无通用审计入口；请求参数被拒绝或忽略为 `400/403`，不扩大读取范围 |
 | S0-AUD-007 | audit security | 登录成功/失败、Refresh 轮换/重放、退出和会话撤销 | 产生必要认证审计；只记录主体、结果、时间、requestId 和受控原因，不记录密码、Access/Refresh 原文、Cookie 或密钥 |
@@ -1516,8 +1553,8 @@ Authorization: Bearer <access-token>
 | S0-CON-002 | concurrency | 同一成员/活动授权同时撤回，或同一待办同时 acknowledge | 版本冲突可观察；无重复撤回、无错误完成、无丢失审计 |
 | S0-IDEM-001 | idempotency | 同一账户/范围/动作在 7 天内重复提交同一 `Idempotency-Key` 和同语义请求 | 只形成一份关系/责任/审计事实；首次响应 `Idempotency-Replayed: false`，回放响应 `Idempotency-Replayed: true`；业务响应 body 不变 |
 | S0-IDEM-002 | idempotency | 同一 key 改变目标、范围或请求字段 | `409 IDEMPOTENCY_KEY_CONFLICT`；不形成第二份业务事实 |
-| S0-API-001 | API contract | 验证 `/api/v1` 下 16 条候选路径的 method/path/header/query/body/response/security/status | OpenAPI 校验通过；`page[size]` 默认 20、最大 100；安全重试写操作强制 `Idempotency-Key`，最大 128 字符；422 只表示业务前置不满足，隐藏对象/跨租户为中性 404；不接受 `tenantId`、客户端角色、客户端责任人或任意 `newStatus` |
-| S0-API-002 | response security | 对未认证、无权、跨范围和真实不存在目标分别请求 | 私有目标最小披露；错误不含 SQL、表名、堆栈、内部主键、Token、文件地址或跨租户细节 |
+| S0-API-001 | API contract | 验证 `/api/v1` 下 16 条候选路径的 method/path/header/query/body/response/security/status | 按新正式合同完成实际同步后 OpenAPI 校验通过；`pageNum` 默认 1，`pageSize` 默认 10、最大 100；JSON 使用 `Result<T>`，成功/失败均有 `X-Request-Id`；安全重试写操作强制 `Idempotency-Key`，最大 128 字符；422 只表示业务前置不满足，隐藏对象/跨租户为中性 404；不接受 `tenantId`、客户端角色、客户端责任人或任意 `newStatus` |
+| S0-API-002 | response security | 对未认证、无权、跨范围和真实不存在目标分别请求 | 私有目标最小披露；错误体仅有整数 `code`、中性 `msg`、`data: null`，响应头含 `X-Request-Id`；不含 SQL、表名、堆栈、内部主键、Token、文件地址或跨租户细节 |
 
 ## D.3 测试通过门槛
 
@@ -1551,4 +1588,4 @@ Authorization: Bearer <access-token>
 
 ## 批准结论
 
-Slice 0 实施设计正式批准、生效；允许开始 Slice 0 后端实现和后端测试；前端实现尚未批准。后端实现不得自行改变本设计合同；若发现合同冲突，必须停止并返回 Chat。
+Slice 0 实施设计正式批准、生效；2026-08-19 统一响应、错误码、请求标识与分页同步合同亦已正式批准并冻结。允许后续按新正式合同实施 Slice 0 后端和实际 OpenAPI 并执行后端测试；前端实现尚未批准。后端实现不得自行改变本设计合同；若发现合同冲突，必须停止并返回 Chat。

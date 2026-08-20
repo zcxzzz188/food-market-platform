@@ -1,8 +1,9 @@
 package com.zcx.service.audit.impl;
 
-import com.zcx.common.api.PageResponse;
+import com.github.pagehelper.PageHelper;
+import com.github.pagehelper.PageInfo;
 import com.zcx.common.exception.ApiExceptions;
-import com.zcx.common.web.CursorCodec;
+import com.zcx.domain.dto.audit.AuditHistoryQueryDTO;
 import com.zcx.domain.query.audit.AuditHistoryRecord;
 import com.zcx.domain.query.market.MarketAuthorizationRecord;
 import com.zcx.domain.query.market.ReviewerAssignmentRecord;
@@ -16,7 +17,6 @@ import com.zcx.mapper.market.MarketAuthorizationMapper;
 import com.zcx.mapper.organization.OrganizerMemberMapper;
 import com.zcx.security.SecurityPrincipal;
 import com.zcx.service.audit.AuditHistoryService;
-import com.zcx.service.PageSupport;
 import com.zcx.service.identity.RoleCodes;
 import com.zcx.service.ScopeGuard;
 import java.time.LocalDateTime;
@@ -35,50 +35,39 @@ public class AuditHistoryServiceImpl implements AuditHistoryService {
     private final MarketAuthorizationMapper marketAuthorizationMapper;
     private final ActivityReviewerAssignmentMapper assignmentMapper;
     private final AuditLogMapper auditLogMapper;
-    private final CursorCodec cursorCodec;
 
     public AuditHistoryServiceImpl(ScopeGuard scopeGuard,
                                    OrganizerMemberMapper organizerMemberMapper,
                                    MarketAuthorizationMapper marketAuthorizationMapper,
                                    ActivityReviewerAssignmentMapper assignmentMapper,
-                                   AuditLogMapper auditLogMapper,
-                                   CursorCodec cursorCodec) {
+                                   AuditLogMapper auditLogMapper) {
         this.scopeGuard = scopeGuard;
         this.organizerMemberMapper = organizerMemberMapper;
         this.marketAuthorizationMapper = marketAuthorizationMapper;
         this.assignmentMapper = assignmentMapper;
         this.auditLogMapper = auditLogMapper;
-        this.cursorCodec = cursorCodec;
     }
 
     @Override
     @Transactional(readOnly = true)
-    public PageResponse<AuditViews.HistoryEntry> memberHistory(SecurityPrincipal principal,
+    public AuditViews.HistoryListVO memberHistory(SecurityPrincipal principal,
                                                                 String organizerRef,
                                                                 String memberRef,
-                                                                String after,
-                                                                Integer size,
-                                                                LocalDateTime from,
-                                                                LocalDateTime to,
-                                                                String action) {
+                                                                AuditHistoryQueryDTO query) {
         ScopeGuard.OrganizerScope scope = scopeGuard.requireOrganizerAdmin(principal, organizerRef);
         if (organizerMemberMapper.selectByRefAndOrganizer(memberRef, scope.organizer().getId()) == null) {
             throw ApiExceptions.notFound();
         }
         return query("ORGANIZER_MEMBER", memberRef, scope.organizer().getId(), null,
-                after, size, from, to, action);
+                query);
     }
 
     @Override
     @Transactional(readOnly = true)
-    public PageResponse<AuditViews.HistoryEntry> authorizationHistory(SecurityPrincipal principal,
+    public AuditViews.HistoryListVO authorizationHistory(SecurityPrincipal principal,
                                                                        String marketRef,
                                                                        String authorizationRef,
-                                                                       String after,
-                                                                       Integer size,
-                                                                       LocalDateTime from,
-                                                                       LocalDateTime to,
-                                                                       String action) {
+                                                                       AuditHistoryQueryDTO query) {
         ScopeGuard.MarketScope scope = scopeGuard.requireMarketAccess(principal, marketRef, null);
         MarketAuthorizationRecord authorization = marketAuthorizationMapper.selectByRefAndMarket(
                 authorizationRef, scope.market().getId(), scope.organizer().getId());
@@ -92,19 +81,15 @@ public class AuditHistoryServiceImpl implements AuditHistoryService {
             throw ApiExceptions.notFound();
         }
         return query("MARKET_AUTHORIZATION", authorizationRef, scope.organizer().getId(), scope.market().getId(),
-                after, size, from, to, action);
+                query);
     }
 
     @Override
     @Transactional(readOnly = true)
-    public PageResponse<AuditViews.HistoryEntry> assignmentHistory(SecurityPrincipal principal,
+    public AuditViews.HistoryListVO assignmentHistory(SecurityPrincipal principal,
                                                                     String marketRef,
                                                                     String assignmentRef,
-                                                                    String after,
-                                                                    Integer size,
-                                                                    LocalDateTime from,
-                                                                    LocalDateTime to,
-                                                                    String action) {
+                                                                    AuditHistoryQueryDTO query) {
         ScopeGuard.MarketScope scope = scopeGuard.requireMarketAccess(principal, marketRef,
                 RoleCodes.ORGANIZER_STAFF.equals(scopeGuard.resolveRole(principal.accountId()).roleCode())
                         ? "APPLICATION_REVIEW_ASSIST" : null);
@@ -114,31 +99,30 @@ public class AuditHistoryServiceImpl implements AuditHistoryService {
             throw ApiExceptions.notFound();
         }
         return query("ACTIVITY_REVIEWER_ASSIGNMENT", assignmentRef, scope.organizer().getId(),
-                scope.market().getId(), after, size, from, to, action);
+                scope.market().getId(), query);
     }
 
-    private PageResponse<AuditViews.HistoryEntry> query(String targetType,
+    private AuditViews.HistoryListVO query(String targetType,
                                                           String targetRef,
                                                           Long organizerId,
                                                           Long marketId,
-                                                          String after,
-                                                          Integer size,
-                                                          LocalDateTime from,
-                                                          LocalDateTime to,
-                                                          String action) {
+                                                          AuditHistoryQueryDTO query) {
+        LocalDateTime from = query.getFrom();
+        LocalDateTime to = query.getTo();
+        String action = query.getAction();
         if (from != null && to != null && from.isAfter(to)) {
             throw ApiExceptions.invalidQuery("from 不能晚于 to。");
         }
         if (action != null && !action.matches("^[A-Z][A-Z0-9_]{0,63}$")) {
             throw ApiExceptions.invalidQuery("action 无效。");
         }
-        int pageSize = PageSupport.size(size);
-        Long afterId = PageSupport.after(cursorCodec, after);
+        PageHelper.startPage(query.getPageNum(), query.getPageSize());
         List<AuditHistoryRecord> rows = auditLogMapper.listHistory(targetType, targetRef, organizerId, marketId,
-                from, to, action, afterId, pageSize);
-        String next = PageSupport.nextAfter(cursorCodec, rows, pageSize, AuditHistoryRecord::getId);
-        return PageResponse.of(rows.stream().map(row -> new AuditViews.HistoryEntry(row.getAuditRef(),
+                from, to, action);
+        PageInfo<AuditHistoryRecord> page = new PageInfo<>(rows);
+        return new AuditViews.HistoryListVO(rows.stream().map(row -> new AuditViews.HistoryEntry(row.getAuditRef(),
                 row.getActionCode(), row.getResultCode(), row.getActorRoleCode(), row.getReasonCode(),
-                row.getOccurredAt(), null)).toList(), next, rows.size());
+                row.getOccurredAt(), null)).toList(), page.getTotal(), page.getPageNum(), page.getPageSize(),
+                page.getPages());
     }
 }

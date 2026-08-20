@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.zcx.mapper.organization.OrganizerCertificationHistoryMapper">
+    <insert id="insert">
+        INSERT INTO organizer_certification_history (
+            history_ref, organizer_ref, case_ref, from_effect_status, to_effect_status,
+            reason_code, reason_text, actor_account_ref, occurred_at, version, audit_ref
+        ) VALUES (
+            #{historyRef}, #{organizerRef}, #{caseRef}, #{fromEffectStatus}, #{toEffectStatus},
+            #{reasonCode}, #{reasonText}, #{actorAccountRef}, #{occurredAt}, #{version}, #{auditRef}
+        )
+    </insert>
+
+    <select id="listByOrganizer" resultType="com.zcx.domain.entity.organization.OrganizerCertificationHistory">
+        SELECT h.history_ref, h.organizer_ref, h.case_ref, h.from_effect_status, h.to_effect_status,
+               h.reason_code, h.reason_text, h.actor_account_ref, h.occurred_at, h.version, h.audit_ref,
+               a.audit_log_id AS audit_id
+        FROM organizer_certification_history h
+        INNER JOIN audit_log a ON a.audit_ref = h.audit_ref
+        WHERE h.organizer_ref = #{organizerRef}
+        ORDER BY a.audit_log_id, h.history_ref
+    </select>
+</mapper>

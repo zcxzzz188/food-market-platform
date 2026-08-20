@@ -1,17 +1,34 @@
 # Stage 4 / Slice 1 实施设计包
 
-`DOCUMENT_VERSION`: `1.0`  
-`DOCUMENT_STATUS`: `FORMALLY_APPROVED`  
-`CHAT_INDEPENDENT_REVIEW`: `A`  
-`DESIGN_APPROVAL`: `PASS`  
-`DESIGN_FREEZE`: `PASS`  
-`FORMAL_APPROVAL_DATE`: `2026-08-16`  
-`PURPOSE`: 在不改变 Slice 0 冻结合同、不进入 Slice 2 的前提下，定义主办组织主体认证、食品市集现实生命周期和活动期公开基础的可实现候选设计。  
-`DESIGN_PHASE_TEST_EXECUTION`: `NOT_RUN`  
-`BACKEND_IMPLEMENTATION_AUTHORIZED`: `YES`  
-`FRONTEND_IMPLEMENTATION_AUTHORIZED`: `NO`  
-`SLICE_2_AUTHORIZED`: `NO`  
-`SCOPE_GATE`: `Stage 4 / Slice 1 only`  
+`DOCUMENT_VERSION`: `1.0`
+`DOCUMENT_STATUS`: `FORMALLY_APPROVED`
+`CHAT_INDEPENDENT_REVIEW`: `A`
+`DESIGN_APPROVAL`: `PASS`
+`DESIGN_FREEZE`: `PASS`
+`FORMAL_APPROVAL_DATE`: `2026-08-18`
+`HISTORICAL_FORMAL_APPROVAL_DATE`: `2026-08-16` (original Slice 1 baseline)
+`CURRENT_REVISION_STATUS`: `FORMALLY_APPROVED_AND_FROZEN`
+`PURPOSE`: 在不改变 Slice 0 冻结合同、不进入 Slice 2 的前提下，定义主办组织主体认证、食品市集现实生命周期和活动期公开基础的可实现候选设计。
+`DESIGN_PHASE_TEST_EXECUTION`: `NOT_RUN`
+`HISTORICAL_BACKEND_IMPLEMENTATION_AUTHORIZED`: `YES` (2026-08-16 baseline)
+`BACKEND_IMPLEMENTATION_AUTHORIZED`: `YES`
+`FRONTEND_IMPLEMENTATION_AUTHORIZED`: `NO`
+`SLICE_2_AUTHORIZED`: `NO`
+`SCOPE_GATE`: `Stage 4 / Slice 1 only`
+
+`OLD_FORMAL_BASELINE`: `2026-08-18 FORMALLY_APPROVED_AND_FROZEN`（历史批准与冻结记录保留）
+`CHANGE_ID`: `NEW_CHANGE_CANDIDATE:JAVA_STYLE_AND_UNIFIED_API_CONTRACT_2026-08-19`
+`CURRENT_CHANGE_STATUS`: `FORMALLY_APPROVED_AND_FROZEN`
+`CURRENT_CHANGE_SCOPE`: 仅同步统一 `Result<T>`、响应头 `X-Request-Id`、`pageNum/pageSize` 分页和后续 OpenAPI 更新要求
+`CURRENT_CHANGE_CHAT_INDEPENDENT_REVIEW`: `A`
+`CURRENT_CHANGE_APPROVAL`: `PASS`
+`CURRENT_CHANGE_FREEZE`: `PASS`
+`CURRENT_CHANGE_FORMAL_APPROVAL_DATE`: `2026-08-19`
+`CURRENT_CHANGE_PROJECT_OWNER_APPROVAL`: `PASS`
+`OPENAPI_IMPLEMENTATION_CHANGED`: `NO`
+`OPENAPI_FUTURE_SYNC_REQUIRED`: `YES`
+
+以上 2026-08-19 变更已正式批准并冻结，不撤销或覆盖 2026-08-18 的旧正式批准历史，也不改变 Slice 1 业务、安全、租户、数据库、事务、状态机、公开字段、前端/Slice 2 未授权和既有后端实施授权边界。本文件旧 OpenAPI YAML 作为 `OLD_FORMAL_BASELINE` 历史证据原样保留；后续必须据新正式合同同步并重新校验实际 OpenAPI，旧 YAML 不得继续作为新合同实现依据。
 
 ## Normative Language
 
@@ -19,7 +36,7 @@
 
 `Implementation-defined` 表示本文不指定唯一机制，但实现方 MUST 记录所选机制。核心正确性、持久性、幂等性、权限隔离、租户隔离、审计和公开边界不是 `implementation-defined`，只能按本文的 MUST 实现。
 
-本文已于 2026-08-16 经 Chat 独立审查 A 并正式批准、冻结；当前仅授权 Stage 4 / Slice 1 后端实现及其必要数据库迁移与后端测试，前端实现和 Slice 2 仍未授权。
+本文的 1.0 基线已于 2026-08-16 经 Chat 独立审查 A 并正式批准、冻结；该批准事实保留为历史基线。当前文件包含的两个合同缺口定向修订已于 2026-08-18 经 Chat 独立审查 A、设计批准 PASS、设计冻结 PASS，当前版本正式有效并授权 Slice 1 后端实施；前端实现和 Slice 2 仍未授权。
 
 ## 0. 输入门禁、正式范围与不可越界项
 
@@ -177,10 +194,10 @@ Slice 1 是一个受 Slice 0 身份、组织成员、活动授权和租户隔离
 - `isCurrentProcess` (`boolean`)：当前未闭合案件唯一标志。
 - `submittedByAccountRef` (`string`)：提交者，必须由 Slice 0 当前上下文解析。
 - `submittedAt` (`timestamp`)。
-- `decidedByAccountRef` (`string or null`)：平台管理员人工结论者；其他角色不得写入最终结论。
-- `decisionCode` (`string or null`)：`APPROVED` 或 `REJECTED`。
-- `decisionReason` (`string or null`)：人工结论理由；拒绝/覆盖/失效必须有理由。
-- `decidedAt` (`timestamp or null`)。
+- `decidedByAccountRef` (`string or null`)：平台管理员人工审核/结论者；其他角色不得写入审核决定或最终结论。
+- `decisionCode` (`string or null`)：只允许 `CORRECTION_REQUIRED`、`APPROVED` 或 `REJECTED`；`CORRECTION_REQUIRED` 仅表示当前案件需要补正，不形成最终认证效力结论，`APPROVED`/`REJECTED` 才形成最终结论。
+- `decisionReason` (`string or null`)：人工审核/结论理由；补正、拒绝、覆盖/失效必须有理由。
+- `decidedAt` (`timestamp or null`)：审核决定或最终结论形成时间。
 - `sourceCaseRef` (`string or null`)：补正/更新/重新认证的来源案件。
 - `version` (`positive integer`)。
 
@@ -196,7 +213,7 @@ Slice 1 是一个受 Slice 0 身份、组织成员、活动授权和租户隔离
 - `materialVersion` (`positive integer`)：同一案件内追加版本，不覆盖既有版本。
 - `objectRef` (`string or null`)：MinIO/S3 私有对象引用；业务表不保存二进制内容，也不保存物理 URL。
 - `objectSha256` (`string or null)`、`objectMime` (`string or null)`、`objectSizeBytes` (`integer or null`)：对象完整性和大小元数据；对象存在时四项对象元数据必须成组存在，size 最大 10 MiB。
-- `structuredFacts` (`map<string, string> or null`)：仅包含 02A 允许的结构化事实键；未知键按 02A 规则拒绝或忽略，不能由本文自行扩展。
+- `structuredFacts` (`map<string, string> or null`)：仅包含 §5.3.1 封闭注册表中、且适用于当前 `materialCode` 的 02A 结构化事实键；键必须区分大小写逐字匹配，未知键、空键、重复键和不适用材料键一律拒绝，不能由本文或实现自行扩展。
 - `submissionStatus` (`string`)：`SUBMITTED`、`CORRECTION_REQUIRED`、`ACCEPTED`、`REJECTED`。
 - `visibilityClass` (`string`)：`PLATFORM_GOVERNANCE` 或 `ORGANIZER_OWN`；这是材料记录的授权分类，不产生工作人员原件可见权。
 - `submittedByAccountRef` (`string`)。
@@ -256,7 +273,7 @@ Slice 1 是一个受 Slice 0 身份、组织成员、活动授权和租户隔离
 - 所有引用比较前 MUST `trim`，再按 ASCII 大小写敏感的规范格式校验；不接受大小写变体、空格或路径片段。
 - `conditionCodes`、`materialCategoryCodes` 比较前去除两端空白、去重、按字典序保存；空列表表示“未配置”，不能自动解释为“无条件”或“全部通过”。
 - 时间统一使用带时区输入解析为服务端 UTC 的 `DATETIME(6)`；响应使用 ISO-8601 UTC；计划时间与事实时间分开比较。
-- 分页游标是不透明字符串；客户端不能解码、改写或把游标当作主键。
+- 分页统一使用 `pageNum`、`pageSize`，默认值分别为 1、10，`pageSize` 最大 100；分页必须采用稳定、确定性的排序，禁止因翻页改变既有业务过滤或可见性。
 - `reasonText`、场地和公开文本按 UTF-8 计数并有长度上限；错误响应不回显未清洗的内部 SQL、堆栈、文件地址或跨租户名称。
 
 ## 5. 主办组织认证合同（A / ORG）
@@ -273,12 +290,25 @@ Slice 1 是一个受 Slice 0 身份、组织成员、活动授权和租户隔离
 
 组织认证使用“当前认证效力 + 当前处理进度”两个事实维度，二者不得互相代替：
 
-1. 首次认证：保持 `currentEffectStatus=NOT_SUBMITTED`，建立 `processKind=FIRST`、`processStatus=IN_REVIEW`；需要补正时仅把处理进度改为 `CORRECTION_REQUIRED`，人工结论才把效力改为 `APPROVED_VALID` 或 `REJECTED`。
-2. 人工结论：平台管理员只能基于 MAT-ORG-001—003 和正式依据形成 `APPROVED` 或 `REJECTED`；理由、依据、操作者和时间 MUST 追加审计。
+1. 首次认证：保持 `currentEffectStatus=NOT_SUBMITTED`，建立 `processKind=FIRST`、`processStatus=IN_REVIEW`；需要补正时由既有人工审核 operation 以 `decisionCode=CORRECTION_REQUIRED` 将处理进度改为 `CORRECTION_REQUIRED`，人工最终结论才把效力改为 `APPROVED_VALID` 或 `REJECTED`。
+2. 人工审核/结论：平台管理员只能基于 MAT-ORG-001—003 和正式依据形成 `CORRECTION_REQUIRED`、`APPROVED` 或 `REJECTED`；其中补正决定不是最终结论，理由、依据、操作者和时间 MUST 追加审计。
 3. 正常更新/提前续期：当前认证仍为 `currentEffectStatus=APPROVED_VALID` 时建立 `processKind=NORMAL_UPDATE`、`processStatus=IN_REVIEW`；原认证继续有效，更新进度不能自动把当前效力变为失效。更新结论的具体有效期和不通过效果 MUST 依正式业务规则和人工事实处理，不能凭本文编造默认天数。
 4. 失效：已过期、已失效、已撤回/撤销/吊销/注销或已确认实质变化时，将当前效力置为 `INVALIDATED`，保留原认证和原因；不得用正常更新路径掩盖失效。
 5. 重新认证：开始重新认证时保留进入前的非有效 `currentEffectStatus`（通常为 `NOT_SUBMITTED`、`REJECTED` 或 `INVALIDATED`），只建立 `processKind=REAUTHENTICATION`、`processStatus=IN_REVIEW`；期间当前资格不可用于创建新市集。成功后形成新的 `APPROVED_VALID` 和新认证引用，失败则保留对应非有效效力事实并形成正式结束结果。
-6. 补正只追加材料版本和处理记录，不覆盖原材料、原结论或原理由；补正完成后由平台管理员重新人工结论。
+6. 补正只追加材料版本和处理记录，不覆盖原材料、原结论或原理由；补正提交后当前处理进度回到 `CORRECTION/IN_REVIEW`，由平台管理员重新人工审核或形成最终结论。
+
+### 5.2.1 既有人工审核 operation 的补正闭环
+
+本节只闭合已有 `POST /organizers/{organizerRef}/certification/decision`（`decideOrganizerCertification`），不新增 operation、角色或状态；`CORRECTION_REQUIRED` 是已有处理状态在既有 `decisionCode` 中的非最终审核决定。
+
+- **请求合同**：继续使用 `OrganizerCertificationDecisionRequest` 的既有字段和 `required: [caseRef, expectedVersion, decisionCode, reason]`；`decisionCode` 枚举为 `CORRECTION_REQUIRED`、`APPROVED`、`REJECTED`。`reason` 为非空、最多 2000 个字符；当 `decisionCode=CORRECTION_REQUIRED` 时，它就是必须提供的补正理由/补正要求，不新增 `correctionReason` 字段。`validFrom`、`validUntil` 仅适用于正式通过结论，补正决定不得填写。
+- **前置条件**：调用者必须是既有 `PLATFORM_ADMIN`；`caseRef` 必须是本组织 `isCurrentProcess=true` 的当前案件；当前 `processStatus=IN_REVIEW` 且 `caseStatus` 为 `SUBMITTED` 或 `UNDER_REVIEW`；`expectedVersion` 必须匹配当前视图和案件版本。平台必须在事务内锁定当前视图/当前案件后再次校验这些条件。
+- **补正迁移**：接受 `CORRECTION_REQUIRED` 后，当前案件 `caseStatus` 变为 `CORRECTION_REQUIRED`，当前视图 `processStatus` 变为 `CORRECTION_REQUIRED`，`currentEffectStatus`、当前认证引用及有效期保持不变；案件记录 `decisionCode`、`decisionReason`、审核账户和审核时间，但该记录不表示最终认证结论。
+- **待办、通知、审计**：同一事务内追加 Slice 0 `audit_log`（`FR-ORG-02`、案件引用、前后处理状态、补正理由、操作者、版本）并写入一个具有既有来源事件唯一性的关键 `todo_item`；事务提交后发送既有通知。关键待办或事务内审计失败必须回滚并沿用既有 `RequiredTodoUnavailable`；通知失败不得回滚已提交事实，也不得再次写入业务决定。
+- **后续补正提交**：既有 `submitOrganizerCertificationCorrection` 仅在当前处理进度为 `CORRECTION_REQUIRED` 时接受；补正请求以 `sourceCaseRef` 指向已要求补正的案件，追加新的 `CORRECTION` 案件/材料版本，旧案件和旧材料不覆盖，当前视图保持原 `currentEffectStatus` 并转为 `processKind=CORRECTION`、`processStatus=IN_REVIEW`，新案件初始为 `SUBMITTED`。补正材料提交成功后再次进入同一人工审核 operation；平台管理员可以再次要求补正，或以 `APPROVED`/`REJECTED` 形成最终结论。
+- **幂等和并发**：该既有审核 operation 继续使用 Slice 0 `Idempotency-Key`；相同作用域和相同请求体回放原响应，不重复追加决定、审计或关键待办；相同 key 的不同请求体返回 `409 IDEMPOTENCY_KEY_CONFLICT`。所有状态转换使用当前视图/案件锁和 `expectedVersion`，版本不匹配返回 `409 CONCURRENCY_CONFLICT` 且不写成功审计、历史或待办。
+
+上述迁移只使用既有 `IN_REVIEW`、`CORRECTION_REQUIRED`、`CLOSED`、`SUBMITTED`、`UNDER_REVIEW`、`APPROVED`、`REJECTED` 等状态，不增加业务状态；`currentEffectStatus` 与处理进度继续严格分离。
 
 ### 5.3 MAT-ORG-001—003 责任闭合
 
@@ -288,7 +318,32 @@ Slice 1 是一个受 Slice 0 身份、组织成员、活动授权和租户隔离
 | `MAT-ORG-002` | 同上；缺失、模糊、不可辨认或适用性不明进入补正/人工核对；对象上传须完成 MIME、magic bytes、size 和 SHA-256 校验。 | 提交、形成和确认按 02A 的责任分离；平台管理员保留最终人工事实。 | 不以 AI、自动检查或其他组织活动事实替代确认。 |
 | `MAT-ORG-003` | 同上；材料版本追加，跨案件/跨租户不可复用为未经授权的事实。 | 按 02A 的适用规则和可见性确认；具体条件不在本文重述。 | 不将不收集项、无关材料或其他租户材料写入合格依据。 |
 
-实现 MUST 在材料注册表中逐项读取 02A 的原始适用规则；本文故意不复制材料名称、法规效力、条件性判断和留存年限，以避免形成第二份材料权威。
+实现 MUST 在材料注册表中逐项读取 02A 的原始适用规则；本文不复制材料名称、法规效力、条件性判断和留存年限。下述 §5.3.1 仅把 02A 已明确的组织材料事实词汇绑定为后端 canonical key，不形成第二份材料权威，也不扩展 02A 事实。
+
+#### 5.3.1 `structuredFacts` 标准键注册表（Slice 1 封闭绑定）
+
+02A 仍是唯一事实权威。本表只登记 MAT-ORG-001—003 中能够从 02A 原文直接对应的事实词汇；canonical key 采用稳定 lowerCamelCase 标识，但不增加新的事实含义。所有注册值均为字符串，因为 `structuredFacts` 的既有外部类型是 `map<string, string>`。
+
+| canonical key | 02A 直接语义 | 适用材料 | 材料适用/必填 | value type | 键级必填 | 最大数量/长度 | 是否允许重复 |
+|---|---|---|---|---|---|---|---|
+| `registrationSubject` | 登记主体 | `MAT-ORG-001` | 必须；企业法人主办组织 | `string` | 02A 未单独规定键级必填；不得由本表升级为强制键 | 每个对象键最多 1 个；值长度未由 02A 规定 | 否 |
+| `unifiedSocialCreditCode` | 统一代码 | `MAT-ORG-001` | 必须；企业法人主办组织 | `string` | 同上 | 每个对象键最多 1 个；值长度未由 02A 规定 | 否 |
+| `organizationName` | 名称 | `MAT-ORG-001` | 必须；企业法人主办组织 | `string` | 同上 | 每个对象键最多 1 个；值长度未由 02A 规定 | 否 |
+| `legalRepresentative` | 法定代表人 | `MAT-ORG-001` | 必须；企业法人主办组织 | `string` | 同上 | 每个对象键最多 1 个；值长度未由 02A 规定 | 否 |
+| `registrationStatus` | 登记状态 | `MAT-ORG-001` | 必须；企业法人主办组织 | `string` | 同上 | 每个对象键最多 1 个；值长度未由 02A 规定 | 否 |
+| `platformContactPerson` | 联系人 | `MAT-ORG-002` | 必须；企业法人主办组织 | `string` | 02A 未单独规定键级必填；缺失/模糊仍按既有人工补正规则处理 | 每个对象键最多 1 个；值长度未由 02A 规定 | 否 |
+| `platformContactMethod` | 联系方式 | `MAT-ORG-002` | 必须；企业法人主办组织 | `string` | 同上 | 每个对象键最多 1 个；值长度未由 02A 规定 | 否 |
+| `authorizedPerson` | 被授权人 | `MAT-ORG-003` | 条件性；提交人不是依法可代表主体者或无法用电子营业执照授权关系验证时 | `string` | 02A 未单独规定键级必填；仅在材料适用时允许 | 每个对象键最多 1 个；值长度未由 02A 规定 | 否 |
+| `authorizationScope` | 授权范围 | `MAT-ORG-003` | 同上 | `string` | 同上 | 每个对象键最多 1 个；值长度未由 02A 规定 | 否 |
+| `authorizationTerm` | 期限 | `MAT-ORG-003` | 同上 | `string` | 同上；不擅自规定日期格式 | 每个对象键最多 1 个；值长度未由 02A 规定 | 否 |
+
+注册表边界和校验规则如下：
+
+1. 注册表对 Slice 1 的 MAT-ORG-001—003 是封闭集合；不在本表的键均为未授权键。02A 中未形成可独立映射的“基本信息”“责任关系”“当前有效”等宽泛语义，以及仅在跨材料 AI 辅助清单中出现、但未明确归属上述组织材料的地址、证照编号、有效期、`isValid` 等，均不得被实现自行拆成新键。
+2. key 比较区分大小写，必须逐字匹配 canonical key；不 trim、不大小写折叠、不接受别名。空字符串键、全空白键、前后带空白的近似键均按未知/非法键拒绝。
+3. 未知键、不适用当前 `materialCode` 的注册键、`null` 键、非字符串值和重复键均拒绝，沿用现有 `ValidationFailed` 请求错误合同；未知键不得采用“忽略后继续”的实现。原始 JSON 解析必须检测重复成员名，不得采用后写覆盖前写。
+4. `structuredFacts` 允许为空或为 `null`，但一旦出现键，必须满足本表；空字符串值不被转换为其他类型，02A 未规定其长度或格式，不能据此自动形成通过/拒绝结论，交由既有人工审核/补正规则处理。
+5. 既有 OpenAPI `maxProperties: 100` 保持不变；由于本表封闭且同键不可重复，单个材料的有效键上限实际为 MAT-ORG-001 五个、MAT-ORG-002 两个、MAT-ORG-003 三个。不得通过数组、逗号拼接或重复键表达未授权的多值事实。
 
 ### 5.4 组织操作和局部错误
 
@@ -413,7 +468,7 @@ Slice 1 是一个受 Slice 0 身份、组织成员、活动授权和租户隔离
 
 #### T2 平台人工结论/失效
 
-锁定当前视图和当前案件，检查版本和操作者，追加不可变结论/失效历史，更新 current，写事务内审计和必要待办。提交后再执行通知；通知失败不回滚 T2。
+锁定当前视图和当前案件，检查版本和操作者，追加不可变审核决定/结论或失效历史，更新 current，写事务内审计和必要待办。提交后再执行通知；通知失败不回滚 T2。
 
 #### T3 市集创建
 
@@ -512,7 +567,7 @@ CREATE TABLE organizer_certification_case (
     submitted_by_account_ref VARCHAR(64) NOT NULL,
     submitted_at DATETIME(6) NOT NULL,
     decided_by_account_ref VARCHAR(64) NULL,
-    decision_code VARCHAR(16) NULL,
+    decision_code VARCHAR(32) NULL,
     decision_reason VARCHAR(2000) NULL,
     decided_at DATETIME(6) NULL,
     source_case_ref VARCHAR(64) NULL,
@@ -527,7 +582,7 @@ CREATE TABLE organizer_certification_case (
       case_status IN ('SUBMITTED','UNDER_REVIEW','CORRECTION_REQUIRED','APPROVED','REJECTED','CLOSED')
     ),
     CONSTRAINT chk_org_cert_decision CHECK (
-      decision_code IS NULL OR decision_code IN ('APPROVED','REJECTED')
+      decision_code IS NULL OR decision_code IN ('CORRECTION_REQUIRED','APPROVED','REJECTED')
     ),
     CONSTRAINT fk_org_cert_case_organizer
       FOREIGN KEY (organizer_ref) REFERENCES organizer (organizer_ref),
@@ -719,14 +774,28 @@ CREATE TABLE food_market_publication_history (
 - 私有路径使用 Slice 0 `bearerAuth`；服务端从 Access `sid` 回源 MySQL 解析账户、角色、组织和活动范围。
 - Slice 1 安全重试写操作必须带 `Idempotency-Key`；Refresh/Logout 的 Cookie/CSRF 规则不在本包重新定义。
 - 私有隐藏对象、跨租户对象和随机不存在对象统一 `404 FORBIDDEN_OR_NOT_FOUND`；`422` 只表示对象可见但业务前置不满足。
-- 成功 JSON 响应沿用 Slice 0 `{data, requestId}` 包络；材料原件 GET 以受审计的二进制响应返回并带 `X-Request-Id`；错误沿用冻结的 `{code, message, requestId}` 包络；不返回 SQL、堆栈、内部主键、Token、文件物理地址或跨租户信息。
+- 除材料原件 GET 等明确不适合 JSON 包络的二进制/流式端点外，成功和失败 JSON 统一使用 `Result<T>`，字段严格为 `code: Integer`、`msg: String`、`data: T`；成功体 `code` 固定为 `200`，失败体为整数 `code`、中性 `msg`、`data: null`。实际 HTTP 状态仍按业务合同使用，不得统一改为 HTTP 200。材料原件 GET 以受审计的二进制响应返回。所有成功、失败和特殊响应均带响应头 `X-Request-Id`，请求标识进入 MDC/日志，响应体不得包含 `requestId`；不返回 SQL、堆栈、内部主键、Token、文件物理地址或跨租户信息。
 - 四个认证提交操作的 `multipart/form-data` 变体在同一业务授权和事务边界内上传材料对象；初始仅接受 PDF/JPEG/PNG，单文件最大 10 MiB，服务端必须校验声明 MIME、magic bytes、实际大小和 SHA-256。JSON 变体只能引用服务端已登记的 `objectRef`，客户端不能提交或覆盖对象元数据。
 - 材料原件读取只允许组织认证业务授权范围内的 `ORGANIZER_ADMIN` 或平台治理授权；`ORGANIZER_STAFF` 永不获得原件读取权。读取前必须形成文件访问审计，审计不可写时不得向调用方流式返回字节；响应不返回预签名 URL 或任何物理地址。
-- 同一版本只允许加字段；客户端 MUST 忽略未知响应字段，服务端 MUST NOT 删除冻结字段。
-- `page[size]` 默认 20、最大 100；`page[after]` 必须按 Slice 0 游标规则处理并加引号。
+- 2026-08-19 统一包络与分页变更是 `BACKEND_API_FREEZE` 前经正式变更控制的显式例外；本次正式批准并冻结后，新合同成为后续实现基线。同一版本现在恢复 additive-only：客户端 MUST 忽略未知响应字段，服务端 MUST NOT 静默删除冻结字段。本例外不得推广为今后任意同版本 breaking change。
+- 分页查询统一使用 `pageNum`、`pageSize`，默认值分别为 1、10，`pageSize` 最大 100；`page[after]`、`page[size]` 和游标分页退出当前正式合同，不提供新旧双合同。分页结果必须使用资源专属业务 `XxxListVO`，字段固定为 `records`、`total`、`pageNum`、`pageSize`、`pages`，不得暴露框架分页对象或建立通用分页包络。
 - API 追踪固定为：组织认证提交=`FR-ORG-01`，人工审核/补正/结论=`FR-ORG-02`，正常更新=`FR-ORG-03`，失效及 W1—W6 治理=`FR-ORG-04`/`FR-MARKET-05`，重新认证=`FR-ORG-05`，平台治理视图=`FR-ORG-06`；市集准备/创建/编辑=`FR-MARKET-01`，申请窗口=`FR-MARKET-02`，待开始/开始/事实结束=`FR-MARKET-03`，取消/终止=`FR-MARKET-04`。公开发布/撤回和公共浏览只追踪 `PUBLIC-MGMT-01/03`、`PUB-01/02` Slice 1 基础。
 
-### 10.2 OpenAPI 文档
+### 10.2 2026-08-19 正式批准/冻结：OpenAPI 替换合同
+
+本节状态为 `FORMALLY_APPROVED_AND_FROZEN`，规定后续实际 OpenAPI 的正式替换目标；不表示实际 OpenAPI 已变更或验证通过：
+
+1. 常规 JSON 响应组件统一为 `Result<T>`；字段只允许 `code`、`msg`、`data`。`Result.success()`/`Result.success(data)` 的体内成功码为 200。
+2. 错误由 `BusinessException`、`ErrorCode`、`GlobalExceptionHandler` 统一转换。整数错误码采用六位 `HHHSSS`：前三位必须等于实际 HTTP 错误状态，后三位是该状态类别内永久稳定且不得复用的语义序号；`ErrorCode` 至少包含 `Integer code`、`HttpStatus httpStatus`、`String defaultMsg`。
+3. 既有 `FORBIDDEN_OR_NOT_FOUND`、`CONCURRENCY_CONFLICT` 等字符串错误标识作为迁移注册表、日志和审计语义保留，实施前必须逐项映射稳定整数码，不得临时散落数字。
+4. 每个成功、失败、二进制和流式响应都必须声明 `X-Request-Id` 响应头；JSON schema 和 example 中不得出现正文 `requestId`、`message`、`fieldErrors`、`details`。
+5. 所有分页操作把查询参数替换为 `pageNum`、`pageSize`，默认 1/10、最大 100；每个端点使用资源专属列表 VO，包含 `records`、`total`、`pageNum`、`pageSize`、`pages`。禁止 `Envelope`、`PageDTO`、`PageVO`、`PageResult`、`CommonPage` 和框架分页类型进入对外 schema。
+6. PageHelper 只负责实现层数据库分页；同一查询禁止再使用 MyBatis-Plus `PaginationInnerInterceptor`。这不改变 Slice 1 既有查询过滤、排序、可见性和业务字段。
+7. 本轮不修改 `backend/src/main/resources/openapi/**`；后续必须按新正式合同同步全部受影响路径、组件、示例和错误响应，并重新验证既有 `21` paths / `24` operations / `24` unique operationIds / `0` unresolved refs 等结构门禁。
+
+### 10.3 OLD_FORMAL_BASELINE：OpenAPI 文档（历史保留）
+
+以下 YAML 保留 2026-08-18 正式批准时的合同证据。其中旧 `Envelope`、正文 `requestId`、`message` 和游标参数与 10.2 冲突的部分，仅作历史留存，不得作为新候选获批后的实现依据。
 
 ```yaml
 openapi: 3.1.0
@@ -872,7 +941,7 @@ paths:
         required: true
         content: { application/json: { schema: { $ref: '#/components/schemas/OrganizerCertificationDecisionRequest' } } }
       responses:
-        '200': { description: Human final conclusion, content: { application/json: { schema: { $ref: '#/components/schemas/OrganizerCertificationEnvelope' } } } }
+        '200': { description: Human correction decision or final conclusion, content: { application/json: { schema: { $ref: '#/components/schemas/OrganizerCertificationEnvelope' } } } }
         '400': { $ref: '#/components/responses/ValidationFailed' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '404': { $ref: '#/components/responses/ForbiddenOrNotFound' }
@@ -1189,7 +1258,7 @@ components:
       properties:
         materialCode: { type: string, enum: [MAT-ORG-001, MAT-ORG-002, MAT-ORG-003] }
         objectRef: { type: string, maxLength: 256, description: Server-issued private object reference returned by the multipart submission or material metadata contract. }
-        structuredFacts: { type: object, additionalProperties: { type: string }, maxProperties: 100 }
+        structuredFacts: { type: object, additionalProperties: { type: string }, maxProperties: 100, description: Only the closed §5.3.1 registry keys applicable to the materialCode; unknown and inapplicable keys are rejected. }
         materialVersion: { type: integer, minimum: 1 }
     OrganizerCertificationSubmissionRequest:
       type: object
@@ -1219,7 +1288,7 @@ components:
               materialCode: { type: string, enum: [MAT-ORG-001, MAT-ORG-002, MAT-ORG-003] }
               materialVersion: { type: integer, minimum: 1 }
               file: { type: string, format: binary, description: 'Maximum 10 MiB; accepted MIME and magic bytes are application/pdf, image/jpeg, image/png.' }
-              structuredFactsJson: { type: string, maxLength: 20000, description: Optional JSON object constrained by 02A; unknown keys are not accepted as new facts. }
+              structuredFactsJson: { type: string, maxLength: 20000, description: Optional JSON object constrained by the closed §5.3.1 registry; unknown and inapplicable keys are rejected, and duplicate JSON member names are rejected. }
         correctionNote: { type: string, maxLength: 2000 }
         sourceCaseRef: { type: string, pattern: '^case_[0-9a-f]{32}$' }
     OrganizerCertificationDecisionRequest:
@@ -1229,10 +1298,10 @@ components:
       properties:
         caseRef: { type: string, pattern: '^case_[0-9a-f]{32}$' }
         expectedVersion: { type: integer, minimum: 0 }
-        decisionCode: { type: string, enum: [APPROVED, REJECTED] }
-        reason: { type: string, minLength: 1, maxLength: 2000 }
-        validFrom: { type: string, format: date-time }
-        validUntil: { type: string, format: date-time }
+        decisionCode: { type: string, enum: [CORRECTION_REQUIRED, APPROVED, REJECTED] }
+        reason: { type: string, minLength: 1, maxLength: 2000, description: Required human reason; for CORRECTION_REQUIRED this is the correction reason. }
+        validFrom: { type: string, format: date-time, description: Only for APPROVED; omitted for CORRECTION_REQUIRED and REJECTED. }
+        validUntil: { type: string, format: date-time, description: Only for APPROVED when formally supported; omitted for CORRECTION_REQUIRED and REJECTED. }
     OrganizerCertificationInvalidationRequest:
       type: object
       required: [expectedVersion, reasonCode, reason]
@@ -1446,10 +1515,10 @@ components:
       content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } }
 ```
 
-### 10.3 OpenAPI 候选自检要求
+### 10.4 OpenAPI 候选自检要求
 
-- YAML 解析必须通过；所有路径的 `operationId` 唯一；所有 `$ref` 可解析；所有方括号查询参数键必须加引号。
-- 写操作逐项检查 `Idempotency-Key`、`security`、`expectedVersion`、错误码和响应 `requestId`。
+- YAML 解析必须通过；所有路径的 `operationId` 唯一；所有 `$ref` 可解析；分页参数必须为 `pageNum`、`pageSize` 并满足默认 1/10、`pageSize` 最大 100 的约束。
+- 写操作逐项检查 `Idempotency-Key`、`security`、`expectedVersion` 和错误码；所有成功、失败、二进制及流式响应检查 `X-Request-Id` response header，普通 JSON schema/example 不得包含 body `requestId`。
 - 公共路径必须显式 `security: []`，私有路径不得无意降级为匿名。
 - OpenAPI 只能新增 Slice 1 paths，不能覆盖 Slice 0 paths 或扩大 `Scope`。
 - 当前候选静态计数为 `21` 个 Slice 1 paths、`24` 个唯一 operations、`0` 个未解析本地 `$ref`；其中 `/markets/{marketRef}/ready-to-start` 可达 `WAITING_TO_START`，四个认证提交操作同时提供受权限控制的 multipart 材料对象上传，原件读取为独立的审计 GET。
@@ -1460,7 +1529,7 @@ components:
 
 1. API 不接受 `tenantId`、`organizerRef` 自报组织、客户端角色、活动责任人或 `newStatus` 作为裁决输入；组织范围由当前 Access `sid`、MySQL `organizer` 锚点、成员关系和授权事实解析。
 2. ORG 组织管理员只能访问自身组织；平台管理员按 Slice 0 平台治理范围查看；工作人员只可在既有授权范围查看最小业务状态，不可查看组织认证原件、材料对象、提交/补正内容或人工结论；其他角色中性 404。
-3. MARKET 的私有查询必须经过 `organizer_ref` 解析和当前成员/活动授权；列表、计数、游标、错误和排序全部在租户范围内执行。
+3. MARKET 的私有查询必须经过 `organizer_ref` 解析和当前成员/活动授权；列表、计数、分页、错误和排序全部在租户范围内执行。
 4. PUBLIC 查询只读取 `public_status=PUBLISHED`，不经过私有租户授权，但只可返回八字段 public allowlist，不得返回 `applicationStatus`、内部 `publicStatus` 或时间/责任/审核/审计内部字段。
 
 ### 11.2 AUDIT
@@ -1553,11 +1622,25 @@ function decide_or_invalidate(context, organizer_ref, request):
     if decision:
       validate MAT-ORG-001..003 and formal human evidence
       append immutable decision with reason
-      if APPROVED:
+      record case.decision_code = request.decision_code
+      record case.decision_reason = request.reason
+      record case.decided_by_account_ref = context.account_ref
+      record case.decided_at = now()
+      if request.decision_code == CORRECTION_REQUIRED:
+        set case.case_status = CORRECTION_REQUIRED
+        set current.process_status = CORRECTION_REQUIRED
+        keep current.current_effect_status
+        keep current.current_certification_ref
+        keep current.current_valid_from
+        keep current.current_valid_until
+        # non-final review decision; no final certification-effect conclusion
+      elif request.decision_code == APPROVED:
         set current.current_effect_status = APPROVED_VALID
         set current.current_certification_ref = case.case_ref
-      else:
+      elif request.decision_code == REJECTED:
         set current.current_effect_status = REJECTED
+      else:
+        reject unsupported decision_code
     if invalidation:
       append invalidation history with formal reason
       set current.current_effect_status = INVALIDATED
@@ -1611,14 +1694,18 @@ function transition_market(context, market_ref, command, operation):
 ### 13.4 公共读取
 
 ```text
-function list_public_markets(page):
+function list_public_markets(pageNum = 1, pageSize = 10):
+  validate pageNum >= 1 and 1 <= pageSize <= 100
   query only food_market where slice1_public_status = PUBLISHED
   select only marketRef, displayName, categoryCode, regionCode, venueSummary,
          plannedStartAt, plannedEndAt, demoDataFlag
   apply fixed public column allowlist; never serialize publicStatus/applicationStatus/publishedAt/updatedAt
   never join organizer certification, members, applications, materials, audit or todos
-  apply opaque cursor inside public projection order
-  return data, page, requestId
+  apply fixed stable deterministic public projection order
+  use PageHelper only as the internal database pagination mechanism
+  publicMarketListVO = PublicMarketListVO(records, total, pageNum, pageSize, pages)
+  add X-Request-Id response header
+  return Result<PublicMarketListVO>.success(publicMarketListVO)
 ```
 
 ## 14. 安全、公开和操作安全合同（D）
@@ -1636,7 +1723,7 @@ function list_public_markets(page):
 
 ### 14.2 公共浏览防滥用
 
-- 公共列表按固定字段、固定排序和不透明游标返回；不得按租户、内部 ID 或未公开条件筛选。
+- 公共列表按固定字段、固定稳定排序和 `pageNum`/`pageSize` 返回；不得按租户、内部 ID 或未公开条件筛选。
 - 404、空列表、分页末页和撤回结果不能暴露私有市集是否曾经存在。
 - 文本输出进行 UTF-8 长度限制和 HTML/脚本安全编码；公共数据不得把演示标识省略。
 
@@ -1739,7 +1826,7 @@ Profiles：
 - `PUBLIC-CORE-002`：发布后公共列表/详情严格只返回 `marketRef`、`displayName`、`categoryCode`、`regionCode`、`venueSummary`、`plannedStartAt`、`plannedEndAt`、`demoDataFlag`；不含组织、租户、认证、材料、申请状态、内部公开状态、发布时间、内部更新时间、责任、审核、审计或内部原因。
 - `PUBLIC-CORE-003`：撤回后公共列表不再返回；真实随机引用与跨租户私有目标不能通过公共 API 侧信道区分。
 - `PUBLIC-CORE-004`：演示市集公开时 `demoDataFlag=true` 且 UI 显著标识；缺标识不能公开。
-- `PUBLIC-CORE-005`：分页默认 20、最大 100，跨页顺序稳定；空结果不泄露私有数量或租户键。
+- `PUBLIC-CORE-005`：`pageNum` 默认 1，`pageSize` 默认 10、最大 100，跨页顺序稳定；使用公共市集专属列表 VO 的 `records`、`total`、`pageNum`、`pageSize`、`pages`，空结果不泄露私有数量或租户键。
 
 ### 17.4 Persistence / Transaction / Cross-cutting Core
 
@@ -1751,8 +1838,8 @@ Profiles：
 - `SEC-CORE-001`：A/B 租户对详情、列表、搜索、分页、错误、通知、Todo、Audit 和文件引用完全隔离；不接受客户端 `tenantId`。
 - `SEC-CORE-002`：JWT、Refresh、CSRF、五角色和冻结 Slice 0 回归逐项通过；Slice 1 不改变认证合同。
 - `SEC-CORE-003`：`ORGANIZER_STAFF`、游客和跨租户账户无法上传/读取认证原件；授权读取形成文件访问 Audit，物理 URL 不出现在响应、日志或数据库。
-- `API-CORE-001`：OpenAPI 解析、`21` paths、`24` 个唯一 operations、local ref 完整、方括号 query key 加引号、所有写操作幂等 Header 完整。
-- `API-CORE-002`：400/401/404/409/422/503 错误包络和 `requestId` 稳定；不泄露 SQL、堆栈、内部 ID 或跨租户事实。
+- `API-CORE-001`：按新正式合同完成实际同步后，OpenAPI 解析、`21` paths、`24` 个唯一 operations、local ref 完整；分页 query key 为 `pageNum`/`pageSize`，所有写操作幂等 Header 完整，所有响应声明 `X-Request-Id`。
+- `API-CORE-002`：400/401/404/409/422/503 使用 `Result<Void>`，错误体仅含与 HTTP 状态匹配的六位整数 `code`、中性 `msg`、`data: null`，响应头 `X-Request-Id` 稳定；不泄露 SQL、堆栈、内部 ID 或跨租户事实。
 
 ### 17.5 Frontend Core
 
@@ -1801,11 +1888,11 @@ Profiles：
 
 ## 19. 正式批准后的实施门禁
 
-本包已于 2026-08-16 经 Chat 独立审查 A、设计批准 PASS、设计冻结 PASS 正式批准并冻结。后端实施已获授权；前端实施和 Slice 2 仍未授权。
+本包 2026-08-16 的 1.0 内容经 Chat 独立审查 A、设计批准 PASS、设计冻结 PASS 正式批准并冻结；该事实仍是历史基线。当前文件包含的两个合同缺口定向修订已于 2026-08-18 经 Chat 独立审查 A、设计批准 PASS、设计冻结 PASS 正式重新批准并冻结。2026-08-19 统一响应、错误码、请求标识与分页同步合同亦经 Chat 最终独立复核 A 和项目负责人正式批准、冻结，成为后续 Slice 1 代码与实际 OpenAPI 实施必须遵守的当前合同。
 
 - `DESIGN_PHASE_TEST_EXECUTION=NOT_RUN` 继续表示设计阶段没有执行工程实现测试，不表示设计缺陷或实现通过。
-- 技术设计正文、状态机、DDL、Flyway 方案、OpenAPI、权限、错误码和测试合同自本次批准起冻结；后续变更必须走新的审查和治理流程。
-- 本轮仅落盘正式批准元数据和治理状态，不执行代码、迁移、构建、测试、启动、数据库操作或 Git 写操作。
+- 历史 1.0 基线的技术设计正文、状态机、DDL、Flyway 方案、OpenAPI、权限、错误码和测试合同继续保留；两个合同缺口定向修订已纳入当前冻结基线。
+- 本次 2026-08-19 正式批准落盘仅更新治理元数据和 WORK-RESULT 正式记录，不改变已批准的技术设计语义；不执行代码、迁移、构建、测试、启动、数据库操作或 Git 写操作。
 
 ## FORMAL_APPROVAL_STATUS
 
@@ -1813,16 +1900,27 @@ CURRENT_STAGE=STAGE_4_ITERATIVE_DEVELOPMENT
 CURRENT_SLICE=SLICE_1
 CURRENT_SLICE_PHASE=BACKEND_IMPLEMENTATION_AUTHORIZED
 
+HISTORICAL_SLICE_1_DESIGN_REVIEW=A
+HISTORICAL_SLICE_1_DESIGN_APPROVAL=PASS
+HISTORICAL_SLICE_1_DESIGN_FREEZE=PASS
 SLICE_1_DESIGN_REVIEW=A
 SLICE_1_DESIGN_APPROVAL=PASS
 SLICE_1_DESIGN_FREEZE=PASS
 SLICE_1_DESIGN_STATUS=FORMALLY_APPROVED_AND_FROZEN
+JAVA_STYLE_API_CONTRACT_REVIEW=A
+JAVA_STYLE_API_CONTRACT_APPROVAL=PASS
+JAVA_STYLE_API_CONTRACT_FREEZE=PASS
+JAVA_STYLE_API_CONTRACT_STATUS=FORMALLY_APPROVED_AND_FROZEN
 
 OPEN_DECISIONS=NONE
 OWNED_DEFECT=NONE
+CONTRACT_DEVIATION=NONE
+DESIGN_CONTRACT_GAP=NONE
 BLOCKERS=NONE
 
+HISTORICAL_BACKEND_IMPLEMENTATION_AUTHORIZED=YES
 BACKEND_IMPLEMENTATION_AUTHORIZED=YES
+BACKEND_IMPLEMENTATION_AUTHORIZATION_STATUS=FORMALLY_APPROVED
 FRONTEND_IMPLEMENTATION_AUTHORIZED=NO
 SLICE_2_AUTHORIZED=NO
 
@@ -1842,6 +1940,8 @@ SLICE_1_OPENAPI_PATHS=21
 SLICE_1_OPENAPI_OPERATIONS=24
 UNIQUE_OPERATION_IDS=24
 UNRESOLVED_LOCAL_REFS=0
+HISTORICAL_TECHNICAL_DESIGN_BODY_CHANGED=NO
+TECHNICAL_DESIGN_SEMANTICS_FREEZE=PASS
 TECHNICAL_DESIGN_BODY_CHANGED=NO
 
 ## OPEN_DECISIONS
@@ -1861,6 +1961,13 @@ TECHNICAL_DESIGN_BODY_CHANGED=NO
 - `DEFECT-05` 已将 `currentEffectStatus` 与 `processKind/processStatus` 分离，并同步 DDL/CHECK、领域模型、DTO/OpenAPI、算法和测试。
 - `DEFECT-06` 已删除不存在的 Slice 0 组织认证补正协助授权和材料可见性假设；工作人员只保留既有授权范围内的最小业务状态可见，不获得原件、提交/补正或结论权。
 
+## CURRENT_FORMAL_BASELINE
+
+- 2026-08-16 的 `A / PASS / FROZEN` 与后端实施授权继续作为历史 Slice 1 1.0 基线保留。
+- 两个合同缺口定向修订已于 2026-08-18 获 Chat 独立审查 A、设计批准 PASS、设计冻结 PASS，当前版本为正式有效的 `FORMALLY_APPROVED_AND_FROZEN` 基线。
+- structuredFacts 十键封闭注册表、`CORRECTION_REQUIRED` 三值 request/decision/DDL/内嵌 OpenAPI 合同以及 21 paths / 24 operations / 24 unique operationIds / 0 unresolved refs 均保持不变。
+- 当前正式基线已产生 `BACKEND_IMPLEMENTATION_AUTHORIZED=YES`；前端和 Slice 2 仍保持未授权。
+
 ## OWNED_DEFECT
 
 `NONE`
@@ -1869,7 +1976,7 @@ TECHNICAL_DESIGN_BODY_CHANGED=NO
 
 `NONE`
 
-说明：`DESIGN_PHASE_TEST_EXECUTION=NOT_RUN` 仅表示设计阶段没有执行工程实现测试，不是设计缺陷或实现通过；后端实施授权已正式落盘，前端和 Slice 2 仍未授权。
+说明：`DESIGN_PHASE_TEST_EXECUTION=NOT_RUN` 仅表示设计阶段没有执行工程实现测试，不是设计缺陷或实现通过；2026-08-16 后端实施授权作为历史基线保留，2026-08-18 当前正式基线重新产生后端实施授权；前端和 Slice 2 仍未授权。
 
 ## FILES_READ
 

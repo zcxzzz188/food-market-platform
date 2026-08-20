@@ -2,6 +2,7 @@ package com.zcx.domain.vo.notice;
 
 import com.zcx.domain.vo.identity.IdentityViews;
 import java.time.LocalDateTime;
+import java.util.List;
 
 /** 通知和待办资源视图。 */
 public final class NoticeViews {
@@ -27,5 +28,19 @@ public final class NoticeViews {
                            LocalDateTime dueAt,
                            LocalDateTime acknowledgedAt,
                            long version) {
+    }
+
+    public record NotificationListVO(List<Notification> records,
+                                     Long total,
+                                     Integer pageNum,
+                                     Integer pageSize,
+                                     Integer pages) {
+    }
+
+    public record TodoListVO(List<TodoItem> records,
+                             Long total,
+                             Integer pageNum,
+                             Integer pageSize,
+                             Integer pages) {
     }
 }

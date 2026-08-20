@@ -1,6 +1,6 @@
 package com.zcx.service.notice;
 
-import com.zcx.common.api.PageResponse;
+import com.zcx.domain.dto.notice.NotificationQueryDTO;
 import com.zcx.domain.vo.audit.AuditViews;
 import com.zcx.domain.vo.market.MarketViews;
 import com.zcx.domain.vo.notice.NoticeViews;
@@ -10,10 +10,7 @@ import com.zcx.security.SecurityPrincipal;
 /** 系统内通知查询和提交后通知记录创建。 */
 public interface NoticeService {
 
-    PageResponse<NoticeViews.Notification> list(SecurityPrincipal principal,
-                                                String after,
-                                                Integer size,
-                                                Boolean unread);
+    NoticeViews.NotificationListVO list(SecurityPrincipal principal, NotificationQueryDTO query);
 
     void createPostCommitNotification(NotificationCommand command);
 

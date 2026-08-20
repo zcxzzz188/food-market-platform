@@ -24,7 +24,6 @@
                OR (#{platformOnly} = FALSE AND (n.organizer_id IS NULL OR n.organizer_id = #{organizerId})))
           AND (#{unread} IS NULL OR (#{unread} = TRUE AND n.read_at IS NULL)
                OR (#{unread} = FALSE AND n.read_at IS NOT NULL))
-          AND (#{afterId} IS NULL OR n.notification_id &gt; #{afterId})
           AND (
               n.organizer_id IS NULL
               OR EXISTS (
@@ -73,6 +72,5 @@
               )
           )
         ORDER BY n.notification_id
-        LIMIT #{limit}
     </select>
 </mapper>

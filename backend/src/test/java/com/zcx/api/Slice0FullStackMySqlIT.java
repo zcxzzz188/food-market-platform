@@ -257,11 +257,13 @@ class Slice0FullStackMySqlIT {
                 .andExpect(status().isConflict());
 
         JsonNode page = body(mockMvc.perform(get("/api/v1/organizers/{organizerRef}/members", ORG_A)
-                        .param("page[size]", "1")
+                        .param("pageSize", "1")
                         .header("Authorization", bearer("adminA")))
                 .andExpect(status().isOk()).andReturn());
-        assertEquals(1, page.path("data").size());
-        assertNotNull(page.path("page").path("nextAfter").textValue());
+        assertEquals(1, page.path("data").path("records").size());
+        assertEquals(4, page.path("data").path("total").asLong());
+        assertEquals(1, page.path("data").path("pageNum").asInt());
+        assertEquals(1, page.path("data").path("pageSize").asInt());
         assertEquals(4, count("SELECT COUNT(*) FROM organizer_member m JOIN organizer o ON o.organizer_id=m.organizer_id WHERE o.organizer_ref='" + ORG_A + "'"));
         assertEquals(1, count("SELECT COUNT(*) FROM organizer_member m JOIN organizer o ON o.organizer_id=m.organizer_id WHERE o.organizer_ref='" + ORG_B + "'"));
 
@@ -296,7 +298,7 @@ class Slice0FullStackMySqlIT {
                 .andExpect(status().isOk()).andReturn());
         String todoRef = null;
         long todoVersion = -1L;
-        for (JsonNode item : staffTodos.path("data")) {
+        for (JsonNode item : staffTodos.path("data").path("records")) {
             if ("ACTIVITY_REVIEWER_ASSIGNED".equals(item.path("typeCode").asText())) {
                 todoRef = item.path("todoRef").asText();
                 todoVersion = item.path("version").asLong();
@@ -312,7 +314,7 @@ class Slice0FullStackMySqlIT {
         JsonNode notifications = body(mockMvc.perform(get("/api/v1/me/notifications")
                         .header("Authorization", bearer("staffA")))
                 .andExpect(status().isOk()).andReturn());
-        assertTrue(notifications.path("data").size() > 0);
+        assertTrue(notifications.path("data").path("records").size() > 0);
 
         body(mockMvc.perform(get("/api/v1/organizers/{organizerRef}/members/{memberRef}/history", ORG_A,
                         grantedStaffBMemberRef).header("Authorization", bearer("adminA")))

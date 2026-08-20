@@ -3,20 +3,99 @@
         PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.zcx.mapper.market.FoodMarketMapper">
+    <sql id="marketColumns">
+        market_id AS id, market_ref, organizer_id, display_name,
+        created_by_account_id, version, created_at, updated_at,
+        slice1_display_name, slice1_category_code, slice1_region_code, slice1_venue_summary,
+        slice1_planned_start_at, slice1_planned_end_at, slice1_fact_started_at, slice1_fact_ended_at,
+        slice1_lifecycle_status, slice1_application_status, slice1_public_status,
+        slice1_demo_data_flag, slice1_market_version, slice1_created_by_account_ref,
+        slice1_created_at, slice1_updated_at
+    </sql>
+
     <select id="selectByRef" resultType="com.zcx.domain.entity.market.FoodMarket">
-        SELECT market_id AS id, market_ref, organizer_id, display_name,
-               created_by_account_id, version, created_at, updated_at
+        SELECT <include refid="marketColumns"/>
         FROM food_market
         WHERE market_ref = #{marketRef}
         LIMIT 1
     </select>
 
     <select id="selectByRefAndOrganizer" resultType="com.zcx.domain.entity.market.FoodMarket">
-        SELECT market_id AS id, market_ref, organizer_id, display_name,
-               created_by_account_id, version, created_at, updated_at
+        SELECT <include refid="marketColumns"/>
         FROM food_market
         WHERE market_ref = #{marketRef}
           AND organizer_id = #{organizerId}
         LIMIT 1
     </select>
+
+    <select id="selectSlice1ByRefForUpdate" resultType="com.zcx.domain.entity.market.FoodMarket">
+        SELECT <include refid="marketColumns"/>
+        FROM food_market
+        WHERE market_ref = #{marketRef}
+          AND slice1_lifecycle_status IS NOT NULL
+        FOR UPDATE
+    </select>
+
+    <select id="listSlice1ByOrganizer" resultType="com.zcx.domain.entity.market.FoodMarket">
+        SELECT <include refid="marketColumns"/>
+        FROM food_market
+        WHERE organizer_id = #{organizerId}
+          AND slice1_lifecycle_status IS NOT NULL
+          <if test="lifecycleStatus != null and lifecycleStatus != ''">
+              AND slice1_lifecycle_status = #{lifecycleStatus}
+          </if>
+          <if test="applicationStatus != null and applicationStatus != ''">
+              AND slice1_application_status = #{applicationStatus}
+          </if>
+        ORDER BY market_id
+    </select>
+
+    <select id="listPublishedSlice1" resultType="com.zcx.domain.entity.market.FoodMarket">
+        SELECT <include refid="marketColumns"/>
+        FROM food_market
+        WHERE slice1_lifecycle_status IS NOT NULL
+          AND slice1_public_status = 'PUBLISHED'
+        ORDER BY market_id
+    </select>
+
+    <insert id="insertSlice1" useGeneratedKeys="true" keyProperty="market.id" keyColumn="market_id">
+        INSERT INTO food_market (
+            market_ref, organizer_id, display_name, created_by_account_id, version, created_at, updated_at,
+            slice1_display_name, slice1_category_code, slice1_region_code, slice1_venue_summary,
+            slice1_planned_start_at, slice1_planned_end_at, slice1_fact_started_at, slice1_fact_ended_at,
+            slice1_lifecycle_status, slice1_application_status, slice1_public_status, slice1_demo_data_flag,
+            slice1_market_version, slice1_created_by_account_ref, slice1_created_at, slice1_updated_at
+        ) VALUES (
+            #{market.marketRef}, #{market.organizerId}, #{market.slice1DisplayName}, #{market.createdByAccountId},
+            #{market.version}, #{market.createdAt}, #{market.updatedAt}, #{market.slice1DisplayName},
+            #{market.slice1CategoryCode}, #{market.slice1RegionCode}, #{market.slice1VenueSummary},
+            #{market.slice1PlannedStartAt}, #{market.slice1PlannedEndAt}, #{market.slice1FactStartedAt},
+            #{market.slice1FactEndedAt}, #{market.slice1LifecycleStatus}, #{market.slice1ApplicationStatus},
+            #{market.slice1PublicStatus}, #{market.slice1DemoDataFlag}, #{market.slice1MarketVersion},
+            #{market.slice1CreatedByAccountRef}, #{market.slice1CreatedAt}, #{market.slice1UpdatedAt}
+        )
+    </insert>
+
+    <update id="updateSlice1">
+        UPDATE food_market
+        SET slice1_display_name = #{market.slice1DisplayName},
+            slice1_category_code = #{market.slice1CategoryCode},
+            slice1_region_code = #{market.slice1RegionCode},
+            slice1_venue_summary = #{market.slice1VenueSummary},
+            slice1_planned_start_at = #{market.slice1PlannedStartAt},
+            slice1_planned_end_at = #{market.slice1PlannedEndAt},
+            slice1_fact_started_at = #{market.slice1FactStartedAt},
+            slice1_fact_ended_at = #{market.slice1FactEndedAt},
+            slice1_lifecycle_status = #{market.slice1LifecycleStatus},
+            slice1_application_status = #{market.slice1ApplicationStatus},
+            slice1_public_status = #{market.slice1PublicStatus},
+            slice1_demo_data_flag = #{market.slice1DemoDataFlag},
+            slice1_market_version = #{market.slice1MarketVersion},
+            slice1_updated_at = #{market.slice1UpdatedAt},
+            version = version + 1,
+            updated_at = #{market.slice1UpdatedAt}
+        WHERE market_id = #{market.id}
+          AND slice1_market_version = #{expectedVersion}
+          AND slice1_lifecycle_status IS NOT NULL
+    </update>
 </mapper>

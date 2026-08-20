@@ -1,7 +1,7 @@
 package com.zcx.service;
 
 import com.zcx.common.ref.ExternalRefGenerator;
-import com.zcx.common.web.CursorCodec;
+import com.zcx.common.exception.BusinessException;
 import com.zcx.domain.entity.notice.TodoItem;
 import com.zcx.mapper.notice.TodoItemMapper;
 import com.zcx.security.SecurityPrincipal;
@@ -29,8 +29,7 @@ class TodoServiceTest {
         when(mapper.insert(any(TodoItem.class))).thenReturn(1);
         RequiredAuditService audit = mock(RequiredAuditService.class);
         ScopeGuard scopeGuard = mock(ScopeGuard.class);
-        TodoServiceImpl service = new TodoServiceImpl(mapper, scopeGuard, audit,
-                new ExternalRefGenerator(), new CursorCodec());
+        TodoServiceImpl service = new TodoServiceImpl(mapper, scopeGuard, audit, new ExternalRefGenerator());
 
         String ref = service.createRequired(new TodoService.TodoCommand(2L, 10L, 20L, "evt_1",
                 "ACTIVITY_REVIEWER_ASSIGNED", "标题", "摘要", null));
@@ -52,11 +51,11 @@ class TodoServiceTest {
         when(scopeGuard.resolveRole(1L)).thenReturn(new ScopeGuard.RoleContext(null,
                 RoleCodes.FOOD_MERCHANT, List.of(), List.of()));
         TodoServiceImpl service = new TodoServiceImpl(mapper, scopeGuard, mock(RequiredAuditService.class),
-                new ExternalRefGenerator(), new CursorCodec());
+                new ExternalRefGenerator());
 
-        var exception = assertThrows(com.zcx.common.exception.ApiException.class,
+        BusinessException exception = assertThrows(BusinessException.class,
                 () -> service.acknowledge(new SecurityPrincipal(1L, "acct_0123456789abcdef0123456789abcdef",
                         "fam_0123456789abcdef0123456789abcdef"), item.getTodoRef(), 1L));
-        assertEquals("CONCURRENCY_CONFLICT", exception.getCode());
+        assertEquals("CONCURRENCY_CONFLICT", exception.getErrorCode().name());
     }
 }

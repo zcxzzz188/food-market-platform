@@ -29,8 +29,6 @@
           AND (#{from} IS NULL OR occurred_at &gt;= #{from})
           AND (#{to} IS NULL OR occurred_at &lt;= #{to})
           AND (#{action} IS NULL OR action_code = #{action})
-          AND (#{afterId} IS NULL OR audit_log_id &gt; #{afterId})
         ORDER BY audit_log_id
-        LIMIT #{limit}
     </select>
 </mapper>

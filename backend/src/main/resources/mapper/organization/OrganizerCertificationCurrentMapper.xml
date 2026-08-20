@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.zcx.mapper.organization.OrganizerCertificationCurrentMapper">
+    <sql id="currentColumns">
+        organizer_ref, current_effect_status, current_certification_ref, current_case_ref,
+        current_valid_from, current_valid_until, process_kind, process_status, version, updated_at
+    </sql>
+
+    <select id="selectByOrganizerRef" resultType="com.zcx.domain.entity.organization.OrganizerCertificationCurrent">
+        SELECT <include refid="currentColumns"/>
+        FROM organizer_certification_current
+        WHERE organizer_ref = #{organizerRef}
+        LIMIT 1
+    </select>
+
+    <select id="selectByOrganizerRefForUpdate" resultType="com.zcx.domain.entity.organization.OrganizerCertificationCurrent">
+        SELECT <include refid="currentColumns"/>
+        FROM organizer_certification_current
+        WHERE organizer_ref = #{organizerRef}
+        FOR UPDATE
+    </select>
+
+    <insert id="insert">
+        INSERT INTO organizer_certification_current (
+            organizer_ref, current_effect_status, current_certification_ref, current_case_ref,
+            current_valid_from, current_valid_until, process_kind, process_status, version, updated_at
+        ) VALUES (
+            #{organizerRef}, #{currentEffectStatus}, #{currentCertificationRef}, #{currentCaseRef},
+            #{currentValidFrom}, #{currentValidUntil}, #{processKind}, #{processStatus}, #{version}, #{updatedAt}
+        )
+    </insert>
+
+    <update id="update">
+        UPDATE organizer_certification_current
+        SET current_effect_status = #{item.currentEffectStatus},
+            current_certification_ref = #{item.currentCertificationRef},
+            current_case_ref = #{item.currentCaseRef},
+            current_valid_from = #{item.currentValidFrom},
+            current_valid_until = #{item.currentValidUntil},
+            process_kind = #{item.processKind},
+            process_status = #{item.processStatus},
+            version = #{item.version},
+            updated_at = #{item.updatedAt}
+        WHERE organizer_ref = #{item.organizerRef}
+          AND version = #{expectedVersion}
+    </update>
+
+    <select id="listGovernance" resultType="com.zcx.domain.query.organization.OrganizerCertificationGovernanceRecord">
+        SELECT o.organizer_id, o.organizer_ref, o.display_name,
+               COALESCE(c.current_effect_status, 'NOT_SUBMITTED') AS current_effect_status,
+               c.current_certification_ref, c.current_case_ref, c.current_valid_from,
+               c.current_valid_until, c.process_kind, c.process_status,
+               COALESCE(c.version, 0) AS version
+        FROM organizer o
+        LEFT JOIN organizer_certification_current c ON c.organizer_ref = o.organizer_ref
+        <where>
+            <if test="effectStatus != null and effectStatus != ''">
+                AND COALESCE(c.current_effect_status, 'NOT_SUBMITTED') = #{effectStatus}
+            </if>
+            <if test="processKind != null and processKind != ''">
+                AND c.process_kind = #{processKind}
+            </if>
+            <if test="processStatus != null and processStatus != ''">
+                AND c.process_status = #{processStatus}
+            </if>
+        </where>
+        ORDER BY o.organizer_id
+    </select>
+</mapper>

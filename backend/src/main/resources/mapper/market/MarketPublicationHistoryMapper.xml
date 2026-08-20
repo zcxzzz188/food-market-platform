@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.zcx.mapper.market.MarketPublicationHistoryMapper">
+    <insert id="insert">
+        INSERT INTO food_market_publication_history (
+            history_ref, market_ref, action_code, from_public_status, to_public_status,
+            reason_code, reason_text, actor_account_ref, occurred_at, audit_ref
+        ) VALUES (
+            #{historyRef}, #{marketRef}, #{actionCode}, #{fromPublicStatus}, #{toPublicStatus},
+            #{reasonCode}, #{reasonText}, #{actorAccountRef}, #{occurredAt}, #{auditRef}
+        )
+    </insert>
+</mapper>

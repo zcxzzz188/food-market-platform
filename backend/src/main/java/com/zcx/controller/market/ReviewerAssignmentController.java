@@ -1,6 +1,6 @@
 package com.zcx.controller.market;
 
-import com.zcx.common.api.ApiResponse;
+import com.zcx.common.api.Result;
 import com.zcx.common.exception.ApiExceptions;
 import com.zcx.domain.dto.market.AssignReviewerRequest;
 import com.zcx.domain.vo.audit.AuditViews;
@@ -11,6 +11,7 @@ import com.zcx.security.SecurityPrincipal;
 import com.zcx.security.SecurityPrincipalSupport;
 import com.zcx.service.market.ReviewerAssignmentService;
 import com.zcx.service.ServiceResult;
+import jakarta.annotation.Resource;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Pattern;
 import org.springframework.beans.factory.ObjectProvider;
@@ -30,14 +31,11 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/v1/markets/{marketRef}/reviewer-assignments")
 public class ReviewerAssignmentController {
 
-    private final ObjectProvider<ReviewerAssignmentService> reviewerAssignmentService;
-
-    public ReviewerAssignmentController(ObjectProvider<ReviewerAssignmentService> reviewerAssignmentService) {
-        this.reviewerAssignmentService = reviewerAssignmentService;
-    }
+    @Resource
+    private ObjectProvider<ReviewerAssignmentService> reviewerAssignmentService;
 
     @PostMapping
-    public ResponseEntity<ApiResponse<MarketViews.ReviewerAssignment>> assign(
+    public ResponseEntity<Result<MarketViews.ReviewerAssignment>> assign(
             @AuthenticationPrincipal SecurityPrincipal principal,
             @PathVariable @Pattern(regexp = "^mkt_[0-9a-f]{32}$") String marketRef,
             @RequestHeader("Idempotency-Key") String idempotencyKey,
@@ -46,7 +44,7 @@ public class ReviewerAssignmentController {
                 SecurityPrincipalSupport.require(principal), marketRef, request, idempotencyKey);
         return ResponseEntity.status(201)
                 .header("Idempotency-Replayed", Boolean.toString(result.replayed()))
-                .body(ApiResponse.of(result.data()));
+                .body(Result.success(result.data()));
     }
 
     private ReviewerAssignmentService service() {

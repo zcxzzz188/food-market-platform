@@ -22,7 +22,5 @@ public interface AuditLogMapper extends BaseMapper<AuditLog> {
                                          @Param("marketId") Long marketId,
                                          @Param("from") LocalDateTime from,
                                          @Param("to") LocalDateTime to,
-                                         @Param("action") String action,
-                                         @Param("afterId") Long afterId,
-                                         @Param("limit") int limit);
+                                         @Param("action") String action);
 }

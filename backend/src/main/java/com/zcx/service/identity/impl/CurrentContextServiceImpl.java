@@ -1,7 +1,6 @@
 package com.zcx.service.identity.impl;
 
 import com.zcx.domain.query.organization.OrganizerMemberRecord;
-import com.zcx.domain.entity.identity.UserAccount;
 import com.zcx.domain.vo.identity.IdentityViews;
 import com.zcx.service.identity.CurrentContextService;
 import com.zcx.service.identity.RoleCodes;
@@ -21,19 +20,19 @@ public class CurrentContextServiceImpl implements CurrentContextService {
     }
 
     @Override
-    public IdentityViews.CurrentContext resolve(UserAccount account) {
+    public IdentityViews.CurrentContext resolve(Long accountId, String accountRef) {
         ScopeGuard guard = scopeGuard.getIfAvailable();
         if (guard == null) {
             throw ApiExceptions.dependencyUnavailable();
         }
-        ScopeGuard.RoleContext roleContext = guard.resolveRole(account.getId());
+        ScopeGuard.RoleContext roleContext = guard.resolveRole(accountId);
         IdentityViews.ResourceRef organizer = null;
         if (RoleCodes.ORGANIZER_ADMIN.equals(roleContext.roleCode())
                 || RoleCodes.ORGANIZER_STAFF.equals(roleContext.roleCode())) {
             OrganizerMemberRecord member = roleContext.currentMembers().get(0);
             organizer = new IdentityViews.ResourceRef("organizer", member.getOrganizerRef());
         }
-        return new IdentityViews.CurrentContext(account.getAccountRef(), roleContext.roleCode(),
+        return new IdentityViews.CurrentContext(accountRef, roleContext.roleCode(),
                 organizer, null, null, true);
     }
 }

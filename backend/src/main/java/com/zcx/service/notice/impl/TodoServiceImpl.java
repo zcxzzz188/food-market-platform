@@ -1,10 +1,11 @@
 package com.zcx.service.notice.impl;
 
-import com.zcx.common.api.PageResponse;
-import com.zcx.common.exception.ApiException;
+import com.github.pagehelper.PageHelper;
+import com.github.pagehelper.PageInfo;
+import com.zcx.common.exception.BusinessException;
 import com.zcx.common.exception.ApiExceptions;
 import com.zcx.common.ref.ExternalRefGenerator;
-import com.zcx.common.web.CursorCodec;
+import com.zcx.domain.dto.notice.TodoQueryDTO;
 import com.zcx.domain.query.notice.TodoRecord;
 import com.zcx.domain.entity.notice.TodoItem;
 import com.zcx.domain.vo.identity.IdentityViews;
@@ -15,7 +16,6 @@ import com.zcx.domain.vo.organization.OrganizationViews;
 import com.zcx.mapper.notice.TodoItemMapper;
 import com.zcx.security.SecurityPrincipal;
 import com.zcx.service.audit.AuditEvent;
-import com.zcx.service.PageSupport;
 import com.zcx.service.audit.RequiredAuditService;
 import com.zcx.service.identity.RoleCodes;
 import com.zcx.service.ScopeGuard;
@@ -36,39 +36,34 @@ public class TodoServiceImpl implements TodoService {
     private final ScopeGuard scopeGuard;
     private final RequiredAuditService requiredAuditService;
     private final ExternalRefGenerator externalRefGenerator;
-    private final CursorCodec cursorCodec;
 
     public TodoServiceImpl(TodoItemMapper todoItemMapper,
                            ScopeGuard scopeGuard,
                            RequiredAuditService requiredAuditService,
-                           ExternalRefGenerator externalRefGenerator,
-                           CursorCodec cursorCodec) {
+                           ExternalRefGenerator externalRefGenerator) {
         this.todoItemMapper = todoItemMapper;
         this.scopeGuard = scopeGuard;
         this.requiredAuditService = requiredAuditService;
         this.externalRefGenerator = externalRefGenerator;
-        this.cursorCodec = cursorCodec;
     }
 
     @Override
     @Transactional(readOnly = true)
-    public PageResponse<NoticeViews.TodoItem> list(SecurityPrincipal principal,
-                                                   String after,
-                                                   Integer size,
-                                                   String state) {
+    public NoticeViews.TodoListVO list(SecurityPrincipal principal, TodoQueryDTO query) {
+        String state = query.getState();
         if (state != null && !List.of("PENDING", "COMPLETED", "TRANSFERRED").contains(state)) {
             throw ApiExceptions.invalidQuery("todo state 无效。");
         }
         ScopeGuard.RoleContext role = scopeGuard.resolveRole(principal.accountId());
-        int pageSize = PageSupport.size(size);
-        Long afterId = PageSupport.after(cursorCodec, after);
         boolean platformOnly = !RoleCodes.ORGANIZER_ADMIN.equals(role.roleCode())
                 && !RoleCodes.ORGANIZER_STAFF.equals(role.roleCode());
         Long organizerId = platformOnly ? null : role.currentMembers().get(0).getOrganizerId();
+        PageHelper.startPage(query.getPageNum(), query.getPageSize());
         List<TodoRecord> rows = todoItemMapper.listMine(principal.accountId(), organizerId,
-                platformOnly, state, afterId, LocalDateTime.now(), pageSize);
-        String next = PageSupport.nextAfter(cursorCodec, rows, pageSize, TodoRecord::getId);
-        return PageResponse.of(rows.stream().map(this::toView).toList(), next, rows.size());
+                platformOnly, state, LocalDateTime.now());
+        PageInfo<TodoRecord> page = new PageInfo<>(rows);
+        return new NoticeViews.TodoListVO(rows.stream().map(this::toView).toList(), page.getTotal(),
+                page.getPageNum(), page.getPageSize(), page.getPages());
     }
 
     @Override
@@ -128,7 +123,7 @@ public class TodoServiceImpl implements TodoService {
                     command.organizerId(), command.marketId(), "TODO_CREATED", "TODO", item.getTodoRef(),
                     "SUCCESS", null, null, null, null, null, "TODO", item.getTodoRef(), LocalDateTime.now()));
             return item.getTodoRef();
-        } catch (ApiException exception) {
+        } catch (BusinessException exception) {
             throw exception;
         } catch (DataAccessException exception) {
             throw ApiExceptions.requiredTodoUnavailable();
