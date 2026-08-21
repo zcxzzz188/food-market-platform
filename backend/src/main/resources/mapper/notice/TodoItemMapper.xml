@@ -133,6 +133,15 @@
         FOR UPDATE
     </select>
 
+    <select id="selectTodoRefByRequiredEvent" resultType="java.lang.String">
+        SELECT todo_ref
+        FROM todo_item
+        WHERE assignee_account_id = #{assigneeAccountId}
+          AND todo_type_code = #{todoTypeCode}
+          AND source_event_key = #{sourceEventKey}
+        LIMIT 1
+    </select>
+
     <select id="selectViewByRefAndAccount" resultType="com.zcx.domain.query.notice.TodoRecord">
         SELECT t.todo_item_id AS id,
                t.todo_ref,

@@ -34,6 +34,19 @@ class Slice0ControllerMappingTest {
             "/api/v1/markets/{marketRef}/publication",
             "/api/v1/public/markets", "/api/v1/public/markets/{marketRef}");
 
+    private static final Set<String> SLICE2_PATHS = Set.of(
+            "/api/v1/merchants/registrations",
+            "/api/v1/merchants/{merchantRef}/profile-correction-requests",
+            "/api/v1/merchants/{merchantRef}/subject-certifications/submissions",
+            "/api/v1/merchants/{merchantRef}/qualification-certifications/submissions",
+            "/api/v1/certification-submissions/{submissionRef}/ai-tasks",
+            "/api/v1/ai-tasks/{taskRef}",
+            "/api/v1/certification-submissions/{submissionRef}/reviews",
+            "/api/v1/certification-submissions/{submissionRef}/rectification-requests",
+            "/api/v1/ai-tasks/{taskRef}/assistance-corrections",
+            "/api/v1/files/upload-intents",
+            "/api/v1/files/{fileRef}/complete");
+
     @Autowired
     private RequestMappingHandlerMapping handlerMapping;
 
@@ -43,6 +56,7 @@ class Slice0ControllerMappingTest {
                 .flatMap(info -> info.getPatternValues().stream())
                 .filter(path -> path.startsWith("/api/v1/"))
                 .filter(path -> !SLICE1_PATHS.contains(path))
+                .filter(path -> !SLICE2_PATHS.contains(path))
                 .collect(Collectors.toSet());
         assertEquals(15, paths.size());
         assertTrue(paths.contains("/api/v1/auth/login"));
@@ -51,7 +65,8 @@ class Slice0ControllerMappingTest {
         assertTrue(paths.contains("/api/v1/todos/{todoRef}/acknowledge"));
         long operations = handlerMapping.getHandlerMethods().keySet().stream()
                 .filter(info -> info.getPatternValues().stream().anyMatch(path ->
-                        path.startsWith("/api/v1/") && !SLICE1_PATHS.contains(path)))
+                        path.startsWith("/api/v1/") && !SLICE1_PATHS.contains(path)
+                                && !SLICE2_PATHS.contains(path)))
                 .count();
         assertEquals(16, operations);
     }

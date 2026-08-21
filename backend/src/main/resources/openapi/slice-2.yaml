@@ -1,0 +1,572 @@
+openapi: 3.1.0
+info:
+  title: Food Market Platform - Slice 2 Merchant Certification API
+  version: 1.0.0
+  description: 商户准入、资质核验、人工复核与 AI 辅助结果接口。AI 结果不直接形成最终认证结论。
+servers:
+  - url: /
+tags:
+  - name: MerchantCertification
+    description: 商户准入与认证流程
+  - name: FileSupport
+    description: 商户认证文件受控上传
+security:
+  - bearerAuth: []
+paths:
+  /api/v1/merchants/registrations:
+    post:
+      tags: [MerchantCertification]
+      operationId: registerMerchant
+      summary: 注册食品市集商户
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MerchantRegistrationRequest' }
+      responses:
+        '201':
+          description: 注册成功
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+            Idempotency-Replayed: { $ref: '#/components/headers/IdempotencyReplayed' }
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MerchantRegistrationResult'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/v1/merchants/{merchantRef}/profile-correction-requests:
+    post:
+      tags: [MerchantCertification]
+      operationId: requestMerchantProfileCorrection
+      summary: 请求商户资料更正
+      parameters:
+        - $ref: '#/components/parameters/MerchantRef'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ProfileCorrectionRequest' }
+      responses:
+        '200':
+          description: 请求已记录
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+            Idempotency-Replayed: { $ref: '#/components/headers/IdempotencyReplayed' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MerchantRegistrationResult' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/v1/merchants/{merchantRef}/subject-certifications/submissions:
+    post:
+      tags: [MerchantCertification]
+      operationId: submitSubjectCertification
+      summary: 提交主体资质认证
+      parameters:
+        - $ref: '#/components/parameters/MerchantRef'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CertificationSubmissionRequest' }
+      responses:
+        '202':
+          description: 已受理并进入复核队列
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+            Idempotency-Replayed: { $ref: '#/components/headers/IdempotencyReplayed' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CertificationCurrentResult' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+  /api/v1/merchants/{merchantRef}/qualification-certifications/submissions:
+    post:
+      tags: [MerchantCertification]
+      operationId: submitQualificationCertification
+      summary: 提交经营资质认证
+      parameters:
+        - $ref: '#/components/parameters/MerchantRef'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CertificationSubmissionRequest' }
+      responses:
+        '202':
+          description: 已受理并进入复核队列
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+            Idempotency-Replayed: { $ref: '#/components/headers/IdempotencyReplayed' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CertificationCurrentResult' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+  /api/v1/certification-submissions/{submissionRef}/ai-tasks:
+    post:
+      tags: [MerchantCertification]
+      operationId: createCertificationAiTask
+      summary: 创建认证 AI 辅助任务
+      parameters:
+        - $ref: '#/components/parameters/SubmissionRef'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AiTaskCreateRequest' }
+      responses:
+        '202':
+          description: 已创建 AI 辅助任务
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+            Idempotency-Replayed: { $ref: '#/components/headers/IdempotencyReplayed' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MerchantAiTaskReceiptResult' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /api/v1/ai-tasks/{taskRef}:
+    get:
+      tags: [MerchantCertification]
+      operationId: getCertificationAiTask
+      summary: 查询认证 AI 辅助任务
+      parameters:
+        - $ref: '#/components/parameters/TaskRef'
+      responses:
+        '200':
+          description: 查询成功
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AiTaskResult' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/v1/certification-submissions/{submissionRef}/reviews:
+    post:
+      tags: [MerchantCertification]
+      operationId: reviewCertification
+      summary: 人工复核认证提交
+      parameters:
+        - $ref: '#/components/parameters/SubmissionRef'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CertificationReviewRequest' }
+      responses:
+        '200':
+          description: 复核结论已记录
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+            Idempotency-Replayed: { $ref: '#/components/headers/IdempotencyReplayed' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CertificationCurrentResult' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+  /api/v1/certification-submissions/{submissionRef}/rectification-requests:
+    post:
+      tags: [MerchantCertification]
+      operationId: requestCertificationRectification
+      summary: 请求认证补正
+      parameters:
+        - $ref: '#/components/parameters/SubmissionRef'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CertificationRectificationRequest' }
+      responses:
+        '202':
+          description: 补正请求已记录
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+            Idempotency-Replayed: { $ref: '#/components/headers/IdempotencyReplayed' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CertificationCurrentResult' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/v1/ai-tasks/{taskRef}/assistance-corrections:
+    post:
+      tags: [MerchantCertification]
+      operationId: correctCertificationAiAssistance
+      summary: 更正 AI 辅助结果
+      parameters:
+        - $ref: '#/components/parameters/TaskRef'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AiAssistanceCorrectionRequest' }
+      responses:
+        '200':
+          description: AI 辅助结果更正已记录
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+            Idempotency-Replayed: { $ref: '#/components/headers/IdempotencyReplayed' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AiTaskResult' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/v1/files/upload-intents:
+    post:
+      tags: [FileSupport]
+      operationId: createFileUploadIntent
+      summary: 创建商户认证文件上传意图
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/FileUploadIntentRequest' }
+      responses:
+        '201':
+          description: 上传意图已创建
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+            Idempotency-Replayed: { $ref: '#/components/headers/IdempotencyReplayed' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FileUploadIntentResult' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+  /api/v1/files/{fileRef}/complete:
+    post:
+      tags: [FileSupport]
+      operationId: completeFileUpload
+      summary: 完成并校验商户认证文件上传
+      parameters:
+        - name: fileRef
+          in: path
+          required: true
+          schema: { type: string, pattern: '^obj_[0-9a-f]{32}$' }
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema: { $ref: '#/components/schemas/FileUploadCompletionRequest' }
+      responses:
+        '200':
+          description: 文件上传完成
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+            Idempotency-Replayed: { $ref: '#/components/headers/IdempotencyReplayed' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FileUploadCompletionResult' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: opaque
+  parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema: { type: string, minLength: 1, maxLength: 128 }
+    MerchantRef:
+      name: merchantRef
+      in: path
+      required: true
+      schema: { type: string, pattern: '^mer_[0-9a-f]{32}$' }
+    SubmissionRef:
+      name: submissionRef
+      in: path
+      required: true
+      schema: { type: string, pattern: '^(scert|qcert)_[0-9a-f]{32}$' }
+    TaskRef:
+      name: taskRef
+      in: path
+      required: true
+      schema: { type: string, pattern: '^ai_[0-9a-f]{32}$' }
+  headers:
+    RequestId:
+      description: 请求关联标识；响应体不重复携带该字段。
+      required: true
+      schema: { type: string, minLength: 1, maxLength: 128 }
+    IdempotencyReplayed:
+      description: 是否由七日幂等记录回放。
+      schema: { type: boolean }
+  responses:
+    BadRequest:
+      description: 请求无效
+      headers: { X-Request-Id: { $ref: '#/components/headers/RequestId' } }
+      content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResult' } } }
+    Unauthorized:
+      description: 未认证
+      headers: { X-Request-Id: { $ref: '#/components/headers/RequestId' } }
+      content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResult' } } }
+    Forbidden:
+      description: 无权访问
+      headers: { X-Request-Id: { $ref: '#/components/headers/RequestId' } }
+      content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResult' } } }
+    NotFound:
+      description: 资源不存在
+      headers: { X-Request-Id: { $ref: '#/components/headers/RequestId' } }
+      content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResult' } } }
+    Conflict:
+      description: 并发或幂等冲突
+      headers: { X-Request-Id: { $ref: '#/components/headers/RequestId' } }
+      content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResult' } } }
+    UnprocessableEntity:
+      description: 业务规则不允许
+      headers: { X-Request-Id: { $ref: '#/components/headers/RequestId' } }
+      content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResult' } } }
+    ServiceUnavailable:
+      description: AI 或依赖服务不可用
+      headers: { X-Request-Id: { $ref: '#/components/headers/RequestId' } }
+      content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResult' } } }
+  schemas:
+    Result:
+      type: object
+      required: [code, msg, data]
+      properties:
+        code: { type: integer, format: int32 }
+        msg: { type: string }
+        data: {}
+    ErrorResult:
+      allOf:
+        - $ref: '#/components/schemas/Result'
+        - type: object
+          properties:
+            data: { type: 'null' }
+    MerchantRegistrationRequest:
+      type: object
+      required: [merchantTypeCode, identitySummary, identityValue]
+      properties:
+        merchantTypeCode: { type: string, enum: [FIXED_FOOD_MERCHANT, FOOD_STALL] }
+        identitySummary: { type: string, minLength: 1, maxLength: 500 }
+        identityValue: { type: string, minLength: 1, maxLength: 255 }
+    ProfileCorrectionRequest:
+      type: object
+      required: [expectedVersion, correctionReason, identitySummary]
+      properties:
+        expectedVersion: { type: integer, format: int64, minimum: 0 }
+        correctionReason: { type: string, minLength: 1, maxLength: 1000 }
+        identitySummary: { type: string, minLength: 1, maxLength: 500 }
+    CertificationSubmissionRequest:
+      type: object
+      required: [processKindCode, materials]
+      properties:
+        expectedVersion: { type: integer, format: int64, minimum: 0 }
+        processKindCode: { type: string, enum: [FIRST, CORRECTION, NORMAL_UPDATE, REAUTHENTICATION] }
+        correctionNote: { type: string, maxLength: 1000 }
+        materials:
+          type: array
+          minItems: 1
+          items: { $ref: '#/components/schemas/CertificationMaterial' }
+    CertificationMaterial:
+      type: object
+      required: [materialCode, fileRefs]
+      properties:
+        materialCode: { type: string, minLength: 1, maxLength: 64 }
+        materialVersion: { type: integer, format: int64, minimum: 0 }
+        fileRefs:
+          type: array
+          minItems: 1
+          items: { type: string, pattern: '^obj_[0-9a-f]{32}$' }
+        structuredFields:
+          type: object
+          additionalProperties: { type: string }
+    AiTaskCreateRequest:
+      type: object
+      required: [taskTypeCode]
+      properties:
+        taskTypeCode: { type: string, enum: [OCR_EXTRACTION, STRUCTURED_EXTRACTION, RULE_ASSISTANCE, NON_OFFICIAL_SIMULATION] }
+    CertificationReviewRequest:
+      type: object
+      required: [expectedVersion, conclusionCode, reasonSummary]
+      properties:
+        expectedVersion: { type: integer, format: int64, minimum: 0 }
+        conclusionCode: { type: string, enum: [APPROVED, REJECTED, CORRECTION_REQUIRED] }
+        reasonSummary: { type: string, minLength: 1, maxLength: 2000 }
+        correctionScope: { type: string, maxLength: 1000 }
+        rectificationDueAt: { type: string, format: date-time }
+        existingBasisStillValid: { type: boolean }
+        invalidationReasonCode: { type: string, maxLength: 64 }
+    CertificationRectificationRequest:
+      type: object
+      required: [expectedVersion, reasonSummary, correctionScope, rectificationDueAt]
+      properties:
+        expectedVersion: { type: integer, format: int64, minimum: 0 }
+        reasonSummary: { type: string, minLength: 1, maxLength: 2000 }
+        correctionScope: { type: string, minLength: 1, maxLength: 1000 }
+        rectificationDueAt: { type: string, format: date-time }
+    AiAssistanceCorrectionRequest:
+      type: object
+      required: [expectedVersion, correctedResultJson, correctionReason]
+      properties:
+        expectedVersion: { type: integer, format: int64, minimum: 0 }
+        correctedResultJson: { type: string, minLength: 2, maxLength: 10000 }
+        correctionReason: { type: string, minLength: 1, maxLength: 2000 }
+    FileUploadIntentRequest:
+      type: object
+      required: [businessPurposeCode, objectMime, objectSizeBytes, objectSha256]
+      properties:
+        businessPurposeCode: { type: string, enum: [MERCHANT_CERTIFICATION_MATERIAL] }
+        objectMime: { type: string, enum: [application/pdf, image/jpeg, image/png] }
+        objectSizeBytes: { type: integer, format: int64, minimum: 1, maximum: 10485760 }
+        objectSha256: { type: string, pattern: '^[0-9a-f]{64}$' }
+    FileUploadCompletionRequest:
+      type: object
+      required: [file]
+      properties:
+        file: { type: string, format: binary }
+    FileUploadIntent:
+      type: object
+      required: [fileRef, uploadMethod, businessPurposeCode, expectedMime, expectedSizeBytes, expectedSha256]
+      properties:
+        fileRef: { type: string, pattern: '^obj_[0-9a-f]{32}$' }
+        uploadMethod: { type: string, enum: [PRIVATE_OBJECT_STORE] }
+        businessPurposeCode: { type: string }
+        expectedMime: { type: string }
+        expectedSizeBytes: { type: integer, format: int64 }
+        expectedSha256: { type: string, pattern: '^[0-9a-f]{64}$' }
+        lifecycleStatusCode: { type: string, enum: [UNBOUND, ACCESSIBLE, BOUND, DISPOSED] }
+    FileUploadCompletion:
+      type: object
+      required: [fileRef, objectMime, objectSizeBytes, objectSha256, lifecycleStatusCode]
+      properties:
+        fileRef: { type: string, pattern: '^obj_[0-9a-f]{32}$' }
+        objectMime: { type: string }
+        objectSizeBytes: { type: integer, format: int64 }
+        objectSha256: { type: string, pattern: '^[0-9a-f]{64}$' }
+        lifecycleStatusCode: { type: string, enum: [ACCESSIBLE, BOUND] }
+    MerchantRegistration:
+      type: object
+      required: [merchantRef, merchantTypeCode, registrationStatusCode, version]
+      properties:
+        merchantRef: { type: string, pattern: '^mer_[0-9a-f]{32}$' }
+        merchantTypeCode: { type: string }
+        registrationStatusCode: { type: string }
+        version: { type: integer, format: int64 }
+        registrationCompletedAt: { type: string, format: date-time }
+    CertificationCurrent:
+      type: object
+      required: [submissionRef, certificationTypeCode, certificationVersion, currentEffectStatusCode, processStatusCode, version]
+      properties:
+        submissionRef: { type: string }
+        certificationTypeCode: { type: string, enum: [SUBJECT, QUALIFICATION] }
+        certificationVersion: { type: integer, format: int64 }
+        currentEffectStatusCode: { type: string }
+        processKindCode: { type: string }
+        processStatusCode: { type: string }
+        decisionCode: { type: string }
+        subjectApplicabilityGateCode: { type: string }
+        qualificationUsable: { type: boolean }
+        effectiveAt: { type: string, format: date-time }
+        expiresAt: { type: string, format: date-time }
+        version: { type: integer, format: int64 }
+    AiTask:
+      type: object
+      required: [taskRef, submissionRef, taskTypeCode, taskStatusCode, providerCode, unverified, unofficialSimulation]
+      properties:
+        taskRef: { type: string, pattern: '^ai_[0-9a-f]{32}$' }
+        submissionRef: { type: string }
+        taskTypeCode: { type: string }
+        taskStatusCode: { type: string }
+        providerCode: { type: string }
+        candidateResultJson: { type: string }
+        uncertaintySummary: { type: string }
+        conflictSummary: { type: string }
+        riskSummary: { type: string }
+        failureReason: { type: string }
+        confidence: { type: number }
+        unverified: { type: boolean }
+        unofficialSimulation: { type: boolean }
+        createdAt: { type: string, format: date-time }
+        completedAt: { type: string, format: date-time }
+    CertificationSummary:
+      type: object
+      required: [merchantRef, merchantTypeCode, registrationCompleted, qualificationUsable]
+      properties:
+        merchantRef: { type: string }
+        merchantTypeCode: { type: string }
+        registrationCompleted: { type: boolean }
+        subjectCurrentEffectStatusCode: { type: string }
+        qualificationCurrentEffectStatusCode: { type: string }
+        qualificationUsable: { type: boolean }
+        qualificationApplicabilityGate: { type: string }
+        certificationVersion: { type: integer, format: int64 }
+        effectiveAt: { type: string, format: date-time }
+        expiresAt: { type: string, format: date-time }
+        minimumStructuredSummary: { type: string }
+        manualConclusionSummary: { type: string }
+    MerchantRegistrationResult:
+      allOf: [{ $ref: '#/components/schemas/Result' }]
+      properties: { data: { $ref: '#/components/schemas/MerchantRegistration' } }
+    CertificationCurrentResult:
+      allOf: [{ $ref: '#/components/schemas/Result' }]
+      properties: { data: { $ref: '#/components/schemas/CertificationCurrent' } }
+    AiTaskResult:
+      allOf: [{ $ref: '#/components/schemas/Result' }]
+      properties: { data: { $ref: '#/components/schemas/AiTask' } }
+    MerchantAiTaskReceipt:
+      type: object
+      required: [taskRef, submissionRef, taskTypeCode]
+      properties:
+        taskRef: { type: string, pattern: '^ai_[0-9a-f]{32}$' }
+        submissionRef: { type: string, pattern: '^(scert|qcert)_[0-9a-f]{32}$' }
+        taskTypeCode: { type: string }
+        createdAt: { type: string, format: date-time }
+        completedAt: { type: string, format: date-time }
+    MerchantAiTaskReceiptResult:
+      allOf: [{ $ref: '#/components/schemas/Result' }]
+      properties: { data: { $ref: '#/components/schemas/MerchantAiTaskReceipt' } }
+    FileUploadIntentResult:
+      allOf: [{ $ref: '#/components/schemas/Result' }]
+      properties: { data: { $ref: '#/components/schemas/FileUploadIntent' } }
+    FileUploadCompletionResult:
+      allOf: [{ $ref: '#/components/schemas/Result' }]
+      properties: { data: { $ref: '#/components/schemas/FileUploadCompletion' } }
+    CertificationSummaryResult:
+      allOf: [{ $ref: '#/components/schemas/Result' }]
+      properties: { data: { $ref: '#/components/schemas/CertificationSummary' } }

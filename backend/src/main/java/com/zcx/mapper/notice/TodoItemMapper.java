@@ -22,6 +22,10 @@ public interface TodoItemMapper extends BaseMapper<TodoItem> {
                                             @Param("accountId") Long accountId,
                                             @Param("now") LocalDateTime now);
 
+    String selectTodoRefByRequiredEvent(@Param("assigneeAccountId") Long assigneeAccountId,
+                                        @Param("todoTypeCode") String todoTypeCode,
+                                        @Param("sourceEventKey") String sourceEventKey);
+
     com.zcx.domain.query.notice.TodoRecord selectViewByRefAndAccount(@Param("todoRef") String todoRef,
                                                                    @Param("accountId") Long accountId,
                                                                    @Param("now") LocalDateTime now);

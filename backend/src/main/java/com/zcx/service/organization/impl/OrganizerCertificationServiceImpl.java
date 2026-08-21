@@ -50,6 +50,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -76,7 +77,7 @@ public class OrganizerCertificationServiceImpl implements com.zcx.service.organi
     private final ExternalRefGenerator externalRefGenerator;
     private final ObjectMapper objectMapper;
     private final ObjectProvider<PrivateObjectStore> objectStoreProvider;
-
+    @Autowired
     public OrganizerCertificationServiceImpl(
             ScopeGuard scopeGuard,
             OrganizerMapper organizerMapper,
@@ -396,9 +397,7 @@ public class OrganizerCertificationServiceImpl implements com.zcx.service.organi
     private PrivateObjectStore.StoredObject storeOrResolve(CertificationMaterialRequest request,
                                                             List<MaterialUpload> uploads,
                                                             List<String> objectsToDelete) {
-        MaterialUpload upload = uploads == null ? null : uploads.stream()
-                .filter(item -> Objects.equals(item.materialCode(), request.getMaterialCode()))
-                .findFirst().orElse(null);
+        MaterialUpload upload = findUpload(request, uploads);
         if (upload != null) {
             validateUpload(upload);
             String objectRef = externalRefGenerator.generate("obj");
@@ -422,6 +421,12 @@ public class OrganizerCertificationServiceImpl implements com.zcx.service.organi
         } catch (ObjectStoreException exception) {
             throw ApiExceptions.materialObjectUnavailable();
         }
+    }
+
+    private MaterialUpload findUpload(CertificationMaterialRequest request, List<MaterialUpload> uploads) {
+        return uploads == null ? null : uploads.stream()
+                .filter(item -> Objects.equals(item.materialCode(), request.getMaterialCode()))
+                .findFirst().orElse(null);
     }
 
     private OrganizerCertificationMaterial toMaterial(CertificationMaterialRequest request,

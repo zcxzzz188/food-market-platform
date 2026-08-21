@@ -23,6 +23,7 @@ import com.zcx.service.notice.TodoService;
 import java.time.LocalDateTime;
 import java.util.List;
 import org.springframework.dao.DataAccessException;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.transaction.annotation.Transactional;
@@ -100,6 +101,11 @@ public class TodoServiceImpl implements TodoService {
     @Override
     @Transactional
     public String createRequired(TodoCommand command) {
+        String existingTodoRef = todoItemMapper.selectTodoRefByRequiredEvent(
+                command.assigneeAccountId(), command.todoTypeCode(), command.sourceEventKey());
+        if (existingTodoRef != null) {
+            return existingTodoRef;
+        }
         TodoItem item = new TodoItem();
         item.setTodoRef(externalRefGenerator.generate("todo"));
         item.setAssigneeAccountId(command.assigneeAccountId());
@@ -125,6 +131,13 @@ public class TodoServiceImpl implements TodoService {
             return item.getTodoRef();
         } catch (BusinessException exception) {
             throw exception;
+        } catch (DuplicateKeyException exception) {
+            String concurrentTodoRef = todoItemMapper.selectTodoRefByRequiredEvent(
+                    command.assigneeAccountId(), command.todoTypeCode(), command.sourceEventKey());
+            if (concurrentTodoRef != null) {
+                return concurrentTodoRef;
+            }
+            throw ApiExceptions.requiredTodoUnavailable();
         } catch (DataAccessException exception) {
             throw ApiExceptions.requiredTodoUnavailable();
         } catch (RuntimeException exception) {
