@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.zcx.mapper.organization.OrganizerMemberInvitationMapper">
+    <sql id="invitationViewColumns">
+        i.invitation_id AS id,
+        i.invitation_ref,
+        i.organizer_id,
+        o.organizer_ref,
+        o.display_name AS organizer_display_name,
+        i.target_account_id,
+        ua.account_ref AS target_account_ref,
+        i.target_login_identifier,
+        i.invitation_status_code,
+        i.expires_at,
+        i.accepted_at,
+        i.resulting_member_ref,
+        i.created_at
+    </sql>
+
+    <select id="existsActivePending" resultType="boolean">
+        SELECT EXISTS (
+            SELECT 1
+            FROM organizer_member_invitation
+            WHERE organizer_id = #{organizerId}
+              AND target_account_id = #{targetAccountId}
+              AND invitation_status_code = 'PENDING'
+              AND expires_at &gt; #{now}
+        )
+    </select>
+
+    <select id="selectByCodeHashForUpdate" resultType="com.zcx.domain.entity.organization.OrganizerMemberInvitation">
+        SELECT invitation_id AS id, invitation_ref, organizer_id, invited_by_account_id,
+               target_account_id, target_login_identifier, invite_code_hash,
+               invitation_status_code, expires_at, accepted_at, accepted_by_account_id,
+               resulting_member_ref, version, created_at, updated_at
+        FROM organizer_member_invitation
+        WHERE invite_code_hash = #{inviteCodeHash}
+        FOR UPDATE
+    </select>
+
+    <select id="selectViewByRef" resultType="com.zcx.domain.query.organization.OrganizerInvitationRecord">
+        SELECT <include refid="invitationViewColumns"/>
+        FROM organizer_member_invitation i
+        INNER JOIN organizer o ON o.organizer_id = i.organizer_id
+        INNER JOIN user_account ua ON ua.account_id = i.target_account_id
+        WHERE i.invitation_ref = #{invitationRef}
+        LIMIT 1
+    </select>
+
+    <select id="listByOrganizer" resultType="com.zcx.domain.query.organization.OrganizerInvitationRecord">
+        SELECT <include refid="invitationViewColumns"/>
+        FROM organizer_member_invitation i
+        INNER JOIN organizer o ON o.organizer_id = i.organizer_id
+        INNER JOIN user_account ua ON ua.account_id = i.target_account_id
+        WHERE i.organizer_id = #{organizerId}
+        ORDER BY i.invitation_id DESC
+    </select>
+
+    <select id="listByTargetAccount" resultType="com.zcx.domain.query.organization.OrganizerInvitationRecord">
+        SELECT <include refid="invitationViewColumns"/>
+        FROM organizer_member_invitation i
+        INNER JOIN organizer o ON o.organizer_id = i.organizer_id
+        INNER JOIN user_account ua ON ua.account_id = i.target_account_id
+        WHERE i.target_account_id = #{targetAccountId}
+        ORDER BY i.invitation_id DESC
+    </select>
+
+    <update id="markAccepted">
+        UPDATE organizer_member_invitation
+        SET invitation_status_code = 'ACCEPTED',
+            accepted_at = #{acceptedAt},
+            accepted_by_account_id = #{acceptedByAccountId},
+            resulting_member_ref = #{resultingMemberRef},
+            version = version + 1,
+            updated_at = #{updatedAt}
+        WHERE invitation_id = #{id}
+          AND version = #{expectedVersion}
+          AND invitation_status_code = 'PENDING'
+    </update>
+</mapper>

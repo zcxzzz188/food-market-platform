@@ -7,6 +7,7 @@ import com.zcx.mapper.audit.AuditLogMapper;
 import com.zcx.service.audit.AuditEvent;
 import com.zcx.service.audit.RequiredAuditService;
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import org.springframework.stereotype.Service;
 import org.springframework.context.annotation.Lazy;
 
@@ -17,11 +18,14 @@ public class RequiredAuditServiceImpl implements RequiredAuditService {
 
     private final AuditLogMapper auditLogMapper;
     private final ExternalRefGenerator externalRefGenerator;
+    private final com.zcx.mapper.audit.IdempotencyRecordMapper idempotencyRecordMapper;
 
     public RequiredAuditServiceImpl(AuditLogMapper auditLogMapper,
-                                    ExternalRefGenerator externalRefGenerator) {
+                                    ExternalRefGenerator externalRefGenerator,
+                                    com.zcx.mapper.audit.IdempotencyRecordMapper idempotencyRecordMapper) {
         this.auditLogMapper = auditLogMapper;
         this.externalRefGenerator = externalRefGenerator;
+        this.idempotencyRecordMapper = idempotencyRecordMapper;
     }
 
     @Override
@@ -46,10 +50,13 @@ public class RequiredAuditServiceImpl implements RequiredAuditService {
         audit.setRequestFingerprint(event.requestFingerprint());
         audit.setResultResourceType(event.resultResourceType());
         audit.setResultResourceRef(event.resultResourceRef());
-        LocalDateTime occurredAt = event.occurredAt() == null ? LocalDateTime.now() : event.occurredAt();
+        LocalDateTime occurredAt = event.occurredAt() == null ? LocalDateTime.now(ZoneOffset.UTC) : event.occurredAt();
         audit.setOccurredAt(occurredAt);
         audit.setCreatedAt(occurredAt);
         if (auditLogMapper.insert(audit) != 1) {
+            throw ApiExceptions.dependencyUnavailable();
+        }
+        if (audit.getIdempotencyScope() != null && idempotencyRecordMapper.complete(audit) != 1) {
             throw ApiExceptions.dependencyUnavailable();
         }
     }

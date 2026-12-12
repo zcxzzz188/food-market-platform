@@ -30,6 +30,14 @@ public final class ApiExceptions {
         return new BusinessException(ErrorCode.FORBIDDEN);
     }
 
+    public static BusinessException passwordChangeRequired() {
+        return new BusinessException(ErrorCode.PASSWORD_CHANGE_REQUIRED);
+    }
+
+    public static BusinessException tooManyRequests(String message) {
+        return new BusinessException(ErrorCode.TOO_MANY_REQUESTS, message);
+    }
+
     public static BusinessException notFound() {
         return new BusinessException(ErrorCode.FORBIDDEN_OR_NOT_FOUND);
     }

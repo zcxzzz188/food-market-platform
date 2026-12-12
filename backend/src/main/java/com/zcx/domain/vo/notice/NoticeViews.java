@@ -10,13 +10,49 @@ public final class NoticeViews {
     private NoticeViews() {
     }
 
+    public record ChannelDelivery(String deliveryRef,
+                                  String channelCode,
+                                  String statusCode,
+                                  String recipientAddress,
+                                  int attemptCount,
+                                  String providerResponse,
+                                  String failureCode,
+                                  String failureReason,
+                                  LocalDateTime sentAt,
+                                  LocalDateTime deliveredAt) {
+    }
+
+    public record ContactSettings(String accountRef,
+                                  String contactEmail,
+                                  boolean emailNotificationEnabled,
+                                  boolean smtpConfigured,
+                                  String smsWechatStatusNotice) {
+    }
+
     public record Notification(String notificationRef,
                                String typeCode,
                                String title,
                                String summary,
                                IdentityViews.ResourceRef target,
                                LocalDateTime availableAt,
-                               LocalDateTime readAt) {
+                               LocalDateTime readAt,
+                               String reachStateCode,
+                               LocalDateTime sentAt,
+                               LocalDateTime deliveredAt,
+                               LocalDateTime confirmedAt,
+                               String confirmNote,
+                               String actionPath,
+                               LocalDateTime dueAt,
+                               boolean dueSoon,
+                               boolean overdue,
+                               String followupStatusCode,
+                               String followupChannelCode,
+                               String followupNote,
+                               LocalDateTime followupAt,
+                               String recipientAccountRef,
+                               String recipientLoginIdentifier,
+                               String taskCardText,
+                               List<ChannelDelivery> channels) {
     }
 
     public record TodoItem(String todoRef,

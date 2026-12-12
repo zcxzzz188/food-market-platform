@@ -45,3 +45,19 @@ desktop.ini
 
 # Archives and historical delivery packages
 *.zip
+
+# Local Python caches
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Local credential-bearing acceptance records and live probes
+/acceptance-accounts*.md
+/remediation-log.md
+/system-audit-report.md
+/review-t114.md
+/frontend/tests/live-*.test.js
+/infra/docker/.env.example
+
+# Local sample certificate images; not required by the AI unit tests
+/ai-service/test/*.png

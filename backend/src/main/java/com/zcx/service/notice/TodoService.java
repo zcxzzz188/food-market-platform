@@ -18,6 +18,9 @@ public interface TodoService {
 
     String createRequired(TodoCommand command);
 
+    /** 撤权事务内交接已锁定待办；旧行保留 TRANSFERRED，返回承接待办引用。 */
+    String transferForRevocation(com.zcx.domain.entity.notice.TodoItem item, Long nextAccountId, java.time.LocalDateTime now);
+
     record TodoCommand(Long assigneeAccountId,
                        Long organizerId,
                        Long marketId,

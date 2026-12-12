@@ -12,6 +12,12 @@ import org.apache.ibatis.annotations.Param;
 @Mapper
 public interface AccountRoleMapper extends BaseMapper<AccountRole> {
 
+    int revoke(@Param("accountId") Long accountId, @Param("roleCode") String roleCode,
+               @Param("now") LocalDateTime now);
+
+    List<CurrentRoleRecord> selectCurrentRolesForUpdate(@Param("accountId") Long accountId,
+                                                       @Param("now") LocalDateTime now);
+
     List<CurrentRoleRecord> selectCurrentRoles(@Param("accountId") Long accountId,
                                                @Param("now") LocalDateTime now);
 }

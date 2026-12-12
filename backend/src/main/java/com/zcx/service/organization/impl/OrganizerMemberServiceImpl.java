@@ -27,6 +27,7 @@ import com.zcx.service.identity.RoleCodes;
 import com.zcx.service.ScopeGuard;
 import com.zcx.service.ServiceResult;
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 import org.springframework.stereotype.Service;
 import org.springframework.context.annotation.Lazy;
@@ -36,6 +37,11 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @Lazy
 public class OrganizerMemberServiceImpl implements OrganizerMemberService {
+
+    @jakarta.annotation.Resource
+    private com.zcx.service.identity.RevocationCascadeService revocationCascade;
+    @jakarta.annotation.Resource
+    private com.zcx.mapper.identity.AccountRoleMapper accountRoles;
 
     private final ScopeGuard scopeGuard;
     private final OrganizerMemberMapper organizerMemberMapper;
@@ -80,7 +86,9 @@ public class OrganizerMemberServiceImpl implements OrganizerMemberService {
                                                              String organizerRef,
                                                              GrantMemberRequest request,
                                                              String idempotencyKey) {
+        revocationCascade.serializeAccessChanges();
         ScopeGuard.OrganizerScope scope = scopeGuard.requireOrganizerAdmin(principal, organizerRef);
+        revocationCascade.lockOrganizationParents(scope.organizer().getId());
         validatePeriod(request.effectiveAt(), request.expiresAt());
         String idemScope = "account:" + principal.accountId() + ":organizer:" + organizerRef
                 + ":ORGANIZER_MEMBER_GRANTED";
@@ -96,21 +104,21 @@ public class OrganizerMemberServiceImpl implements OrganizerMemberService {
             return new ServiceResult<>(toView(replay), true);
         }
 
-        UserAccount target = userAccountMapper.selectByAccountRef(request.accountRef());
+        UserAccount target = userAccountMapper.selectByAccountRefForShare(request.accountRef());
         if (target == null || !"ACTIVE".equals(target.getAccountStatusCode())) {
             throw ApiExceptions.notFound();
         }
-        ScopeGuard.RoleContext targetRole = scopeGuard.resolveApprovedRole(target.getId());
-        if (!RoleCodes.ORGANIZER_ADMIN.equals(targetRole.roleCode())
-                && !RoleCodes.ORGANIZER_STAFF.equals(targetRole.roleCode())) {
+        var targetRoles=accountRoles.selectCurrentRolesForUpdate(target.getId(),LocalDateTime.now(ZoneOffset.UTC));
+        if (targetRoles.size()!=1 || (!RoleCodes.ORGANIZER_ADMIN.equals(targetRoles.get(0).getRoleCode())
+                && !RoleCodes.ORGANIZER_STAFF.equals(targetRoles.get(0).getRoleCode()))) {
             throw ApiExceptions.conflict("CONFLICT");
         }
-        List<OrganizerMemberRecord> existing = organizerMemberMapper.selectCurrentRowsByAccount(target.getId());
+        List<OrganizerMemberRecord> existing = organizerMemberMapper.selectCurrentRowsForUpdate(target.getId());
         if (!existing.isEmpty()) {
             throw ApiExceptions.conflict("CONFLICT");
         }
 
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
         OrganizerMember member = new OrganizerMember();
         member.setMemberRef(externalRefGenerator.generate("mem"));
         member.setOrganizerId(scope.organizer().getId());
@@ -147,7 +155,12 @@ public class OrganizerMemberServiceImpl implements OrganizerMemberService {
                                                               String memberRef,
                                                               RevokeRequest request,
                                                               String idempotencyKey) {
+        revocationCascade.serializeAccessChanges();
         ScopeGuard.OrganizerScope scope = scopeGuard.requireOrganizerAdmin(principal, organizerRef);
+        var parents=revocationCascade.lockOrganizationParents(scope.organizer().getId());
+        OrganizerMemberRecord target = organizerMemberMapper.selectByRefAndOrganizer(memberRef, scope.organizer().getId());
+        if (target == null) { throw ApiExceptions.notFound(); }
+        userAccountMapper.selectByAccountRefForShare(target.getAccountRef());
         OrganizerMember current = organizerMemberMapper.selectByRefAndOrganizerForUpdate(
                 memberRef, scope.organizer().getId());
         if (current == null) {
@@ -172,11 +185,12 @@ public class OrganizerMemberServiceImpl implements OrganizerMemberService {
         if (!request.expectedVersion().equals(current.getVersion())) {
             throw ApiExceptions.concurrencyConflict();
         }
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
         if (organizerMemberMapper.revoke(current.getId(), request.expectedVersion(), principal.accountId(),
                 now, request.reason(), now) != 1) {
             throw ApiExceptions.concurrencyConflict();
         }
+        revocationCascade.memberRevoked(principal,current,RoleCodes.ORGANIZER_ADMIN,parents);
         String eventKey = externalRefGenerator.generate("evt");
         requiredAuditService.record(new AuditEvent(eventKey, "HUMAN", principal.accountId(),
                 RoleCodes.ORGANIZER_ADMIN, scope.organizer().getId(), null,

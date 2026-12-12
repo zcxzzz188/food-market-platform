@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.zcx.mapper.audit.IdempotencyRecordMapper">
+  <insert id="insertClaim">
+    INSERT IGNORE INTO idempotency_record (idempotency_scope,idempotency_key_hash,request_fingerprint,created_at,expires_at)
+    VALUES (#{scope},#{keyHash},#{fingerprint},#{now},DATE_ADD(#{now},INTERVAL 7 DAY))
+  </insert>
+  <sql id="recordColumns">
+    SELECT request_fingerprint,status_code,result_resource_type,result_resource_ref,audit_ref,created_at,expires_at
+    FROM idempotency_record WHERE idempotency_scope=#{scope} AND idempotency_key_hash=#{keyHash}
+  </sql>
+  <select id="find" resultType="com.zcx.domain.entity.audit.IdempotencyRecord">
+    <include refid="recordColumns"/>
+  </select>
+  <select id="share" resultType="com.zcx.domain.entity.audit.IdempotencyRecord">
+    <include refid="recordColumns"/> FOR SHARE
+  </select>
+  <select id="lock" resultType="com.zcx.domain.entity.audit.IdempotencyRecord">
+    <include refid="recordColumns"/> FOR UPDATE
+  </select>
+  <update id="refresh">
+    UPDATE idempotency_record SET request_fingerprint=#{fingerprint},status_code='IN_PROGRESS',
+      created_at=#{now},expires_at=DATE_ADD(#{now},INTERVAL 7 DAY),completed_at=NULL,
+      result_resource_type=NULL,result_resource_ref=NULL,audit_ref=NULL
+    WHERE idempotency_scope=#{scope} AND idempotency_key_hash=#{keyHash} AND expires_at &lt;= #{now}
+  </update>
+  <update id="complete">
+    UPDATE idempotency_record SET status_code='COMPLETED',result_resource_type=#{resultResourceType},
+      result_resource_ref=#{resultResourceRef},audit_ref=#{auditRef},completed_at=UTC_TIMESTAMP(6)
+    WHERE idempotency_scope=#{idempotencyScope} AND idempotency_key_hash=#{idempotencyKeyHash}
+      AND request_fingerprint=#{requestFingerprint} AND status_code='IN_PROGRESS'
+  </update>
+  <delete id="discardIncomplete">
+    DELETE FROM idempotency_record WHERE idempotency_scope=#{scope} AND idempotency_key_hash=#{keyHash}
+      AND status_code='IN_PROGRESS'
+  </delete>
+  <delete id="deleteExpired">
+    DELETE FROM idempotency_record WHERE expires_at &lt; UTC_TIMESTAMP(6) - INTERVAL 1 DAY LIMIT 2000
+  </delete>
+</mapper>

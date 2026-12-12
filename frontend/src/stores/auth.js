@@ -1,6 +1,6 @@
 import { reactive } from 'vue'
 import { getCurrentContext, login as loginRequest, logout as logoutRequest, refreshSession } from '../api/auth.js'
-import { getAccessToken, readCookie, setAccessToken } from '../api/http.js'
+import { ApiError, getAccessToken, readCookie, setAccessToken } from '../api/http.js'
 
 export const authState = reactive({
   accessToken: null,
@@ -53,22 +53,36 @@ export async function loadContext() {
   return context
 }
 
+function clearLocalSession() {
+  setAccessToken(null)
+  authState.accessToken = null
+  authState.context = null
+}
+
 export async function logout() {
   authState.loading = true
+  authState.error = null
   try {
     await logoutRequest()
+    clearLocalSession()
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 401) {
+      clearLocalSession()
+      return
+    }
+    authState.error = error
+    throw error
   } finally {
-    setAccessToken(null)
-    authState.accessToken = null
-    authState.context = null
     authState.loading = false
   }
 }
 
+window.addEventListener('auth-refreshed', (event) => {
+  applySession(event.detail)
+})
+
 window.addEventListener('auth-expired', () => {
-  setAccessToken(null)
-  authState.accessToken = null
-  authState.context = null
+  clearLocalSession()
 })
 
 export function roleLabel(role) {

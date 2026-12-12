@@ -1,6 +1,8 @@
 export function formatDate(value) {
   if (!value) return '—'
-  const date = new Date(value)
+  // Java 业务时间以 UTC 写入，LocalDateTime 响应不带时区后缀。
+  const normalized = typeof value === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::[\d.]+)?$/.test(value) ? `${value}Z` : value
+  const date = new Date(normalized)
   if (Number.isNaN(date.getTime())) return value
   return new Intl.DateTimeFormat('zh-CN', {
     year: 'numeric',
@@ -18,7 +20,7 @@ export function toIso(value) {
 }
 
 export function localDateTime() {
-  const date = new Date(Date.now() + 5 * 60 * 1000)
+  const date = new Date()
   const offset = date.getTimezoneOffset()
   const local = new Date(date.getTime() - offset * 60 * 1000)
   return local.toISOString().slice(0, 16)
@@ -34,24 +36,10 @@ export function targetText(target) {
 }
 
 export function errorText(error) {
-  const code = error?.body?.code
-  const messages = {
-    AUTHENTICATION_FAILED: '登录信息无法验证，请检查账号状态或凭据。',
-    UNAUTHENTICATED: '登录状态已失效，请重新登录。',
-    FORBIDDEN: '当前身份没有执行此操作的权限。',
-    FORBIDDEN_OR_NOT_FOUND: '目标不可访问。',
-    REFRESH_REJECTED: '安全会话已失效，请重新登录。',
-    CSRF_REJECTED: '安全校验失败，请刷新页面后重试。',
-    IDEMPOTENCY_KEY_CONFLICT: '请求标识已用于其他语义的请求，请重新提交。',
-    CONCURRENCY_CONFLICT: '数据已被其他操作更新，请刷新后重试。',
-    CONFLICT: '当前数据状态不允许继续操作。',
-    REVIEWER_NOT_AUTHORIZED: '指定人员不是当前有效授权成员。',
-    REQUIRED_TODO_UNAVAILABLE: '关键待办暂时无法落库，业务没有提交。',
-    VALIDATION_FAILED: '请求字段不符合接口约束。',
-  }
-  return messages[code] || (error?.status >= 500 ? '服务暂时不可用，请稍后重试。' : '请求未完成，请检查输入后重试。')
+  const message = neutralNotFound(error) ? '目标不可访问。' : error?.body?.msg || error?.message || '请求未完成，请稍后重试。'
+  return error?.requestId ? `${message}（请求编号：${error.requestId}）` : message
 }
 
 export function neutralNotFound(error) {
-  return error?.status === 404 || error?.body?.code === 'FORBIDDEN_OR_NOT_FOUND'
+  return error?.status === 404 || error?.body?.code === 404001
 }

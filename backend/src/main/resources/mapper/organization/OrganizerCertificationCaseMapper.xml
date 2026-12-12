@@ -4,46 +4,39 @@
         "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.zcx.mapper.organization.OrganizerCertificationCaseMapper">
     <sql id="caseColumns">
-        case_ref, organizer_ref, case_kind, case_status, is_current_process AS current_process,
-        submitted_by_account_ref, submitted_at, decided_by_account_ref, decision_code,
-        decision_reason, decided_at, source_case_ref, version
+        case_id AS id,
+        case_ref, (SELECT rp.organizer_ref FROM organizer rp WHERE rp.organizer_id=organizer_certification_case.organizer_id) AS organizer_ref, case_kind, case_status, is_current_process AS current_process,
+        (SELECT rp.account_ref FROM user_account rp WHERE rp.account_id=organizer_certification_case.submitted_by_account_id) AS submitted_by_account_ref, submitted_at, (SELECT rp.account_ref FROM user_account rp WHERE rp.account_id=organizer_certification_case.decided_by_account_id) AS decided_by_account_ref, decision_code,
+        decision_reason, decided_at, (SELECT rp.case_ref FROM organizer_certification_case rp WHERE rp.case_id=organizer_certification_case.source_case_id) AS source_case_ref, version
     </sql>
 
     <select id="selectByRefAndOrganizerForUpdate" resultType="com.zcx.domain.entity.organization.OrganizerCertificationCase">
         SELECT <include refid="caseColumns"/>
         FROM organizer_certification_case
         WHERE case_ref = #{caseRef}
-          AND organizer_ref = #{organizerRef}
+          AND organizer_certification_case.organizer_id=(SELECT rp.organizer_id FROM organizer rp WHERE rp.organizer_ref=#{organizerRef})
         FOR UPDATE
     </select>
 
     <select id="selectCurrentForUpdate" resultType="com.zcx.domain.entity.organization.OrganizerCertificationCase">
         SELECT <include refid="caseColumns"/>
         FROM organizer_certification_case
-        WHERE organizer_ref = #{organizerRef}
+        WHERE organizer_certification_case.organizer_id=(SELECT rp.organizer_id FROM organizer rp WHERE rp.organizer_ref=#{organizerRef})
           AND is_current_process = 1
         ORDER BY submitted_at DESC
         LIMIT 1
         FOR UPDATE
     </select>
 
-    <insert id="insert">
-        INSERT INTO organizer_certification_case (
-            case_ref, organizer_ref, case_kind, case_status, is_current_process,
-            submitted_by_account_ref, submitted_at, decided_by_account_ref, decision_code,
-            decision_reason, decided_at, source_case_ref, version
-        ) VALUES (
-            #{caseRef}, #{organizerRef}, #{caseKind}, #{caseStatus}, #{currentProcess},
-            #{submittedByAccountRef}, #{submittedAt}, #{decidedByAccountRef}, #{decisionCode},
-            #{decisionReason}, #{decidedAt}, #{sourceCaseRef}, #{version}
-        )
+    <insert id="insert" useGeneratedKeys="true" keyProperty="id" keyColumn="case_id">
+        INSERT INTO organizer_certification_case (case_ref,organizer_id,case_kind,case_status,is_current_process,submitted_by_account_id,submitted_at,decided_by_account_id,decision_code,decision_reason,decided_at,source_case_id,version) VALUES (#{caseRef},(SELECT rp.organizer_id FROM organizer rp WHERE rp.organizer_ref=#{organizerRef}),#{caseKind},#{caseStatus},#{currentProcess},(SELECT rp.account_id FROM user_account rp WHERE rp.account_ref=#{submittedByAccountRef}),#{submittedAt},(SELECT rp.account_id FROM user_account rp WHERE rp.account_ref=#{decidedByAccountRef}),#{decisionCode},#{decisionReason},#{decidedAt},(SELECT resolved.case_id FROM (SELECT case_id,case_ref FROM organizer_certification_case LIMIT 18446744073709551615) resolved WHERE resolved.case_ref=#{sourceCaseRef}),#{version})
     </insert>
 
     <update id="update">
         UPDATE organizer_certification_case
         SET case_status = #{item.caseStatus},
             is_current_process = #{item.currentProcess},
-            decided_by_account_ref = #{item.decidedByAccountRef},
+            decided_by_account_id=(SELECT rp.account_id FROM user_account rp WHERE rp.account_ref=#{item.decidedByAccountRef}),
             decision_code = #{item.decisionCode},
             decision_reason = #{item.decisionReason},
             decided_at = #{item.decidedAt},

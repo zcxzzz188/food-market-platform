@@ -3,6 +3,7 @@ package com.zcx.security;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.time.Duration;
+import java.util.Objects;
 import org.springframework.http.ResponseCookie;
 import org.springframework.stereotype.Component;
 
@@ -22,29 +23,46 @@ public class CookieService {
                       HttpServletResponse response,
                       String refreshToken,
                       String csrfToken) {
-        boolean secure = properties.isSecure();
-        if (properties.isLocalProfile() && "localhost".equalsIgnoreCase(request.getServerName())) {
-            secure = false;
+        boolean secure = isSecure(request);
+        String refreshPath = properties.getPath();
+        String csrfPath = csrfPath();
+        response.addHeader("Set-Cookie", cookie("refresh_token", refreshToken, true, secure, refreshPath, REFRESH_MAX_AGE));
+        response.addHeader("Set-Cookie", cookie("csrf_token", csrfToken, false, secure, csrfPath, REFRESH_MAX_AGE));
+        if (!Objects.equals(csrfPath, refreshPath)) {
+            response.addHeader("Set-Cookie", cookie("csrf_token", "", false, secure, refreshPath, Duration.ZERO));
         }
-        response.addHeader("Set-Cookie", cookie("refresh_token", refreshToken, true, secure, REFRESH_MAX_AGE));
-        response.addHeader("Set-Cookie", cookie("csrf_token", csrfToken, false, secure, REFRESH_MAX_AGE));
     }
 
     public void clear(HttpServletRequest request, HttpServletResponse response) {
+        boolean secure = isSecure(request);
+        String refreshPath = properties.getPath();
+        String csrfPath = csrfPath();
+        response.addHeader("Set-Cookie", cookie("refresh_token", "", true, secure, refreshPath, Duration.ZERO));
+        response.addHeader("Set-Cookie", cookie("csrf_token", "", false, secure, csrfPath, Duration.ZERO));
+        if (!Objects.equals(csrfPath, refreshPath)) {
+            response.addHeader("Set-Cookie", cookie("csrf_token", "", false, secure, refreshPath, Duration.ZERO));
+        }
+    }
+
+    private boolean isSecure(HttpServletRequest request) {
         boolean secure = properties.isSecure();
         if (properties.isLocalProfile() && "localhost".equalsIgnoreCase(request.getServerName())) {
             secure = false;
         }
-        response.addHeader("Set-Cookie", cookie("refresh_token", "", true, secure, Duration.ZERO));
-        response.addHeader("Set-Cookie", cookie("csrf_token", "", false, secure, Duration.ZERO));
+        return secure;
     }
 
-    private String cookie(String name, String value, boolean httpOnly, boolean secure, Duration maxAge) {
+    private String csrfPath() {
+        String path = properties.getCsrfPath();
+        return path == null || path.isBlank() ? "/" : path;
+    }
+
+    private String cookie(String name, String value, boolean httpOnly, boolean secure, String path, Duration maxAge) {
         return ResponseCookie.from(name, value)
                 .httpOnly(httpOnly)
                 .secure(secure)
                 .sameSite("Strict")
-                .path(properties.getPath())
+                .path(path)
                 .maxAge(maxAge)
                 .build()
                 .toString();

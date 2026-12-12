@@ -1,13 +1,15 @@
 <script setup>
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { currentRoute, navigate } from '../router/index.js'
 import { authState, logout, roleLabel } from '../stores/auth.js'
+import { errorText } from '../shared/view.js'
 
 const context = computed(() => authState.context || {})
 const organizerRef = computed(() => context.value.organizer?.ref)
 const marketRef = computed(() => context.value.market?.ref)
 const canManage = computed(() => ['PLATFORM_ADMIN', 'ORGANIZER_ADMIN'].includes(context.value.role))
 const canReview = computed(() => ['PLATFORM_ADMIN', 'ORGANIZER_ADMIN'].includes(context.value.role))
+const signOutError = ref('')
 
 function href(path) {
   return `#${path}`
@@ -18,10 +20,12 @@ function isActive(name) {
 }
 
 async function signOut() {
+  signOutError.value = ''
   try {
     await logout()
-  } finally {
     navigate('/login')
+  } catch (error) {
+    signOutError.value = errorText(error)
   }
 }
 </script>
@@ -40,6 +44,15 @@ async function signOut() {
       <nav aria-label="主导航">
         <div class="nav-label">工作台</div>
         <div class="nav-group">
+          <a class="nav-link" href="#/public/markets">市集公开信息</a>
+          <a v-if="context.role === 'ORGANIZER_ADMIN'" class="nav-link" :class="{ active: isActive('closeout') }" href="#/market-closeout">活动完成与归档</a>
+          <a v-if="['FOOD_MERCHANT','ORGANIZER_ADMIN','ORGANIZER_STAFF'].includes(context.role)" class="nav-link" :class="{ active: isActive('onsite') }" href="#/onsite-participations">{{ context.role === 'FOOD_MERCHANT' ? '我的现场履约与整改' : '现场履约办理' }}</a>
+          <a v-if="context.role === 'FOOD_MERCHANT'" class="nav-link" :class="{ active: isActive('recruiting-markets') }" href="#/recruitment/markets">正在招摊的市集</a>
+          <a v-if="['FOOD_MERCHANT','ORGANIZER_ADMIN','ORGANIZER_STAFF'].includes(context.role)" class="nav-link" :class="{ active: isActive('activity-applications') }" href="#/activity-applications">{{ context.role === 'FOOD_MERCHANT' ? '我的活动申请' : '活动准入办理' }}</a>
+          <a v-if="context.role === 'PLATFORM_ADMIN'" class="nav-link" href="#/organizers">组织认证治理</a>
+          <a v-if="organizerRef && context.role === 'ORGANIZER_ADMIN'" class="nav-link" :href="`#/organizers/${organizerRef}/certification`">组织主体认证</a>
+          <a v-if="context.role === 'ORGANIZER_ADMIN'" class="nav-link" href="#/markets">我的市集</a>
+          <a v-if="['FOOD_MERCHANT','PLATFORM_CERT_REVIEWER','PLATFORM_ADMIN'].includes(context.role)" class="nav-link" href="#/merchant-certifications">{{ context.role === 'FOOD_MERCHANT' ? '商户注册与认证' : context.role === 'PLATFORM_ADMIN' ? '商户注册确认' : '商户认证人工复核' }}</a>
           <a class="nav-link" :class="{ active: isActive('dashboard') }" :href="href('/')" @click="navigate('/')">
             <span class="nav-icon">⌂</span>当前上下文
           </a>
@@ -74,6 +87,7 @@ async function signOut() {
         </div>
         <button class="button secondary small" type="button" @click="signOut">退出</button>
       </div>
+      <div v-if="signOutError" class="banner error" role="alert">{{ signOutError }}</div>
     </aside>
 
     <div class="shell-content">

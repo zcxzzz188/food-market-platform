@@ -9,8 +9,7 @@ public final class OrganizerCertificationViews {
     private OrganizerCertificationViews() {
     }
 
-    public record GovernanceEntry(Long organizerId,
-                                  String organizerRef,
+    public record GovernanceEntry(String organizerRef,
                                   String displayName,
                                   String currentEffectStatus,
                                   String currentCertificationRef,

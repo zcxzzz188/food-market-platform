@@ -45,8 +45,45 @@ public class Notification {
     /** 通知可查或失败状态。 */
     private String deliveryStateCode;
 
-    /** 受控失败类别。 */
-    private String failureCode;
+
+    /** 触达四态及失败状态：SENT / DELIVERED / READ / CONFIRMED / FAILED。 */
+    private String reachStateCode;
+
+    /** 发出时间。 */
+    private LocalDateTime sentAt;
+
+    /** 站内或渠道送达时间。 */
+    private LocalDateTime deliveredAt;
+
+    /** 收件人显式确认时间。 */
+    private LocalDateTime confirmedAt;
+
+    /** 收件人确认备注。 */
+    private String confirmNote;
+
+    /** 移动/网页端直达办理路径。 */
+    private String actionPath;
+
+    /** 关联截止时间（如整改时限，用于倒计时提醒）。 */
+    private LocalDateTime dueAt;
+
+    /** 失败跟进责任人账户主键。 */
+    private Long ownerAccountId;
+
+    /** 失败跟进状态：NONE / PENDING / RESOLVED。 */
+    private String followupStatusCode;
+
+    /** 跟进方式：MANUAL_CONTACT / TASK_CARD_FORWARDED / EMAIL_RETRIED。 */
+    private String followupChannelCode;
+
+    /** 责任人跟进说明。 */
+    private String followupNote;
+
+    /** 跟进处理人账户主键。 */
+    private Long followupByAccountId;
+
+    /** 跟进处理时间。 */
+    private LocalDateTime followupAt;
 
     /** 创建来源账户；系统创建时为空。 */
     private Long createdByAccountId;

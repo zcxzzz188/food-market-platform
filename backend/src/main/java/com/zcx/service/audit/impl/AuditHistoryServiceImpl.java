@@ -20,6 +20,7 @@ import com.zcx.service.audit.AuditHistoryService;
 import com.zcx.service.identity.RoleCodes;
 import com.zcx.service.ScopeGuard;
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 import org.springframework.stereotype.Service;
 import org.springframework.context.annotation.Lazy;
@@ -77,7 +78,7 @@ public class AuditHistoryServiceImpl implements AuditHistoryService {
         if (RoleCodes.ORGANIZER_STAFF.equals(scope.roleContext().roleCode())
                 && !marketAuthorizationMapper.existsCurrentAuthorizationForAccountAndScope(
                 scope.market().getId(), principal.accountId(), authorization.getAuthorizationScopeCode(),
-                LocalDateTime.now())) {
+                LocalDateTime.now(ZoneOffset.UTC))) {
             throw ApiExceptions.notFound();
         }
         return query("MARKET_AUTHORIZATION", authorizationRef, scope.organizer().getId(), scope.market().getId(),

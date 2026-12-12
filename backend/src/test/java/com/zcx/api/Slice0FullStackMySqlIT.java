@@ -44,7 +44,6 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.dao.DataAccessException;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -65,10 +64,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 /** Slice 0 真实 MySQL API、安全、租户、并发、幂等、审计和 Notice/Todo 门禁。 */
 @SpringBootTest
 @AutoConfigureMockMvc
-@ActiveProfiles("local")
+@ActiveProfiles("it")
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
-class Slice0FullStackMySqlIT {
+class Slice0FullStackMySqlIT extends com.zcx.support.IsolatedTestDatabaseGuard {
 
     private static final String PASSWORD = "slice0-gate-password";
     private static final String ORG_A = "org_11111111111111111111111111111111";
@@ -143,18 +142,9 @@ class Slice0FullStackMySqlIT {
 
     @BeforeAll
     void seed() {
-        String rootPassword = System.getenv("SLICE0_GATE_ROOT_PASSWORD");
-        assertNotNull(rootPassword);
-        DriverManagerDataSource privilegedDataSource = new DriverManagerDataSource(
-                System.getenv("APP_DB_URL"), "root", rootPassword);
-        privilegedJdbcTemplate = new JdbcTemplate(privilegedDataSource);
-        jdbcTemplate.execute("SET FOREIGN_KEY_CHECKS=0");
-        for (String table : List.of("notification", "todo_item", "audit_log",
-                "activity_reviewer_assignment", "market_authorization", "organizer_member",
-                "food_market", "organizer", "auth_refresh_token", "account_role", "user_account")) {
-            jdbcTemplate.execute("TRUNCATE TABLE " + table);
-        }
-        jdbcTemplate.execute("SET FOREIGN_KEY_CHECKS=1");
+        assertSafeTestSchema(jdbcTemplate.getDataSource());
+        privilegedJdbcTemplate = jdbcTemplate;
+        resetBusinessTables(jdbcTemplate);
 
         for (Map.Entry<String, String> entry : ACCOUNT_REFS.entrySet()) {
             seedAccount(entry.getKey(), entry.getValue(), loginName(entry.getKey()));
@@ -169,7 +159,7 @@ class Slice0FullStackMySqlIT {
         seedRole("staffC", "ORGANIZER_STAFF");
         seedRole("staffD", "ORGANIZER_STAFF");
 
-        LocalDateTime now = LocalDateTime.now().minusDays(1);
+        LocalDateTime now = LocalDateTime.now(java.time.ZoneOffset.UTC).minusDays(1);
         seedOrganizer(ORG_A, "验证组织 A", accountIds.get("adminA"));
         seedOrganizer(ORG_B, "验证组织 B", accountIds.get("adminB"));
         seedMarket(MARKET_A, ORG_A, "验证市集 A", accountIds.get("adminA"));
@@ -227,7 +217,7 @@ class Slice0FullStackMySqlIT {
     @Test
     @Order(2)
     void coversIdempotencyTenantPaginationAuthorizationHistoryNoticeAndTodo() throws Exception {
-        LocalDateTime start = LocalDateTime.now().minusMinutes(1).withNano(0);
+        LocalDateTime start = LocalDateTime.now(java.time.ZoneOffset.UTC).minusMinutes(1).withNano(0);
         Map<String, Object> grantBody = new LinkedHashMap<>();
         grantBody.put("accountRef", ACCOUNT_REFS.get("staffB"));
         grantBody.put("effectiveAt", start.toString());
@@ -383,11 +373,11 @@ class Slice0FullStackMySqlIT {
         assertThrows(DataAccessException.class, () -> jdbcTemplate.update(
                 "INSERT INTO organizer_member (member_ref,organizer_id,account_id,effective_at,is_current,version,granted_by_account_id,created_at,updated_at) VALUES (?,?,?,?,1,0,?,?,?)",
                 "mem_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", 999999L, accountIds.get("adminA"),
-                LocalDateTime.now(), accountIds.get("adminA"), LocalDateTime.now(), LocalDateTime.now()));
+                LocalDateTime.now(java.time.ZoneOffset.UTC), accountIds.get("adminA"), LocalDateTime.now(java.time.ZoneOffset.UTC), LocalDateTime.now(java.time.ZoneOffset.UTC)));
         assertThrows(DataAccessException.class, () -> jdbcTemplate.update(
                 "INSERT INTO organizer_member (member_ref,organizer_id,account_id,effective_at,is_current,version,granted_by_account_id,created_at,updated_at) VALUES (?,?,?,?,1,0,?,?,?)",
                 "mem_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", organizerId(ORG_A), accountIds.get("adminA"),
-                LocalDateTime.now(), accountIds.get("adminA"), LocalDateTime.now(), LocalDateTime.now()));
+                LocalDateTime.now(java.time.ZoneOffset.UTC), accountIds.get("adminA"), LocalDateTime.now(java.time.ZoneOffset.UTC), LocalDateTime.now(java.time.ZoneOffset.UTC)));
 
         SecurityPrincipal admin = principal("adminA");
         long version = jdbcTemplate.queryForObject(
@@ -402,7 +392,7 @@ class Slice0FullStackMySqlIT {
         assertEquals(0, count("SELECT COUNT(*) FROM organizer_member WHERE member_ref=? AND is_current=1", grantedStaffBMemberRef));
         assertEquals(0, count("SELECT COUNT(*) FROM organizer_member WHERE member_ref=? AND current_unique_marker IS NOT NULL", grantedStaffBMemberRef));
 
-        LocalDateTime assignedAt = LocalDateTime.now().minusMinutes(1).withNano(0);
+        LocalDateTime assignedAt = LocalDateTime.now(java.time.ZoneOffset.UTC).minusMinutes(1).withNano(0);
         ConcurrentOutcome assignmentOutcome = runConcurrently(
                 () -> reviewerAssignmentService.assign(admin, MARKET_A,
                         new AssignReviewerRequest(MEMBER_STAFF_A, assignedAt, "并发责任一", 0L),
@@ -564,7 +554,7 @@ class Slice0FullStackMySqlIT {
     }
 
     private void seedAccount(String key, String accountRef, String loginIdentifier) {
-        LocalDateTime now = LocalDateTime.now().minusDays(1);
+        LocalDateTime now = LocalDateTime.now(java.time.ZoneOffset.UTC).minusDays(1);
         jdbcTemplate.update("INSERT INTO user_account (account_ref,login_identifier,password_hash,account_status_code,created_at,updated_at) VALUES (?,?,?,?,?,?)",
                 accountRef, loginIdentifier, passwordEncoder.encode(PASSWORD), "ACTIVE", now, now);
         accountIds.put(key, jdbcTemplate.queryForObject(
@@ -577,23 +567,23 @@ class Slice0FullStackMySqlIT {
     private void seedRole(String account, String roleCode) {
         Long roleId = jdbcTemplate.queryForObject("SELECT role_id FROM business_role WHERE role_code=?", Long.class, roleCode);
         jdbcTemplate.update("INSERT INTO account_role (account_id,role_id,effective_at,created_at) VALUES (?,?,?,?)",
-                accountIds.get(account), roleId, LocalDateTime.now().minusDays(1), LocalDateTime.now().minusDays(1));
+                accountIds.get(account), roleId, LocalDateTime.now(java.time.ZoneOffset.UTC).minusDays(1), LocalDateTime.now(java.time.ZoneOffset.UTC).minusDays(1));
     }
 
     private void seedOrganizer(String organizerRef, String displayName, Long createdBy) {
-        LocalDateTime now = LocalDateTime.now().minusDays(1);
+        LocalDateTime now = LocalDateTime.now(java.time.ZoneOffset.UTC).minusDays(1);
         jdbcTemplate.update("INSERT INTO organizer (organizer_ref,display_name,created_by_account_id,version,created_at,updated_at) VALUES (?,?,?,0,?,?)",
                 organizerRef, displayName, createdBy, now, now);
     }
 
     private void seedMarket(String marketRef, String organizerRef, String displayName, Long createdBy) {
-        LocalDateTime now = LocalDateTime.now().minusDays(1);
+        LocalDateTime now = LocalDateTime.now(java.time.ZoneOffset.UTC).minusDays(1);
         jdbcTemplate.update("INSERT INTO food_market (market_ref,organizer_id,display_name,created_by_account_id,version,created_at,updated_at) VALUES (?,?,?, ?,0,?,?)",
                 marketRef, organizerId(organizerRef), displayName, createdBy, now, now);
     }
 
     private void seedMember(String memberRef, String organizerRef, String account, LocalDateTime effectiveAt) {
-        LocalDateTime now = LocalDateTime.now().minusDays(1);
+        LocalDateTime now = LocalDateTime.now(java.time.ZoneOffset.UTC).minusDays(1);
         jdbcTemplate.update("INSERT INTO organizer_member (member_ref,organizer_id,account_id,effective_at,is_current,version,granted_by_account_id,created_at,updated_at) VALUES (?,?,?,?,1,0,?,?,?)",
                 memberRef, organizerId(organizerRef), accountIds.get(account), effectiveAt,
                 accountIds.get("adminA"), now, now);
@@ -601,7 +591,7 @@ class Slice0FullStackMySqlIT {
 
     private void seedAuthorization(String authorizationRef, String organizerRef, String marketRef,
                                    String memberRef, LocalDateTime effectiveAt) {
-        LocalDateTime now = LocalDateTime.now().minusDays(1);
+        LocalDateTime now = LocalDateTime.now(java.time.ZoneOffset.UTC).minusDays(1);
         jdbcTemplate.update("INSERT INTO market_authorization (authorization_ref,organizer_id,market_id,organizer_member_id,authorization_scope_code,effective_at,is_current,version,granted_by_account_id,created_at,updated_at) VALUES (?,?,?,?,?,?,1,0,?,?,?)",
                 authorizationRef, organizerId(organizerRef), marketId(marketRef), memberId(memberRef),
                 "APPLICATION_REVIEW_ASSIST", effectiveAt, accountIds.get("adminA"), now, now);

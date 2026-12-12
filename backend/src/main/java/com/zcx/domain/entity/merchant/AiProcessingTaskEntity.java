@@ -12,8 +12,7 @@ public class AiProcessingTaskEntity {
     @TableId(value = "ai_processing_task_id", type = IdType.AUTO)
     private Long id;
     private String taskRef;
-    private Long subjectCertificationId;
-    private Long qualificationCertificationId;
+    private Long certificationId;
     private Long certificationVersion;
     private String taskTypeCode;
     private String taskStatusCode;

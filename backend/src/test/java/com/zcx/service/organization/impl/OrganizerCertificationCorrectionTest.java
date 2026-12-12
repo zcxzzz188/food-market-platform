@@ -7,11 +7,13 @@ import com.zcx.domain.dto.organization.CertificationMaterialRequest;
 import com.zcx.domain.dto.organization.OrganizerCertificationDecisionRequest;
 import com.zcx.domain.dto.organization.OrganizerCertificationSubmissionRequest;
 import com.zcx.domain.entity.audit.AuditLog;
+import com.zcx.domain.entity.file.FileMetadataEntity;
 import com.zcx.domain.entity.organization.Organizer;
 import com.zcx.domain.entity.organization.OrganizerCertificationCase;
 import com.zcx.domain.entity.organization.OrganizerCertificationCurrent;
 import com.zcx.domain.entity.organization.OrganizerMember;
 import com.zcx.mapper.audit.AuditLogMapper;
+import com.zcx.mapper.file.FileMetadataMapper;
 import com.zcx.mapper.organization.OrganizerCertificationCaseMapper;
 import com.zcx.mapper.organization.OrganizerCertificationCurrentMapper;
 import com.zcx.mapper.organization.OrganizerCertificationHistoryMapper;
@@ -61,6 +63,7 @@ class OrganizerCertificationCorrectionTest {
     private OrganizerCertificationCaseMapper caseMapper;
     private OrganizerCertificationMaterialMapper materialMapper;
     private OrganizerCertificationHistoryMapper historyMapper;
+    private FileMetadataMapper fileMetadataMapper;
     private IdempotencyGuard idempotencyGuard;
     private RequiredAuditService requiredAuditService;
     private AuditLogMapper auditLogMapper;
@@ -81,6 +84,7 @@ class OrganizerCertificationCorrectionTest {
         caseMapper = mock(OrganizerCertificationCaseMapper.class);
         materialMapper = mock(OrganizerCertificationMaterialMapper.class);
         historyMapper = mock(OrganizerCertificationHistoryMapper.class);
+        fileMetadataMapper = mock(FileMetadataMapper.class);
         idempotencyGuard = mock(IdempotencyGuard.class);
         requiredAuditService = mock(RequiredAuditService.class);
         auditLogMapper = mock(AuditLogMapper.class);
@@ -90,8 +94,8 @@ class OrganizerCertificationCorrectionTest {
         ObjectProvider<PrivateObjectStore> provider = (ObjectProvider<PrivateObjectStore>) mock(ObjectProvider.class);
         objectStoreProvider = provider;
         service = new OrganizerCertificationServiceImpl(scopeGuard, organizerMapper, currentMapper, caseMapper,
-                materialMapper, historyMapper, idempotencyGuard, requiredAuditService, auditLogMapper, todoService,
-                postCommitSupportService, new ExternalRefGenerator(), new ObjectMapper(),
+                materialMapper, historyMapper, fileMetadataMapper, idempotencyGuard, requiredAuditService,
+                auditLogMapper, todoService, postCommitSupportService, new ExternalRefGenerator(), new ObjectMapper(),
                 objectStoreProvider);
 
         roleContext = new ScopeGuard.RoleContext(null, RoleCodes.PLATFORM_ADMIN, List.of(), List.of());
@@ -100,6 +104,8 @@ class OrganizerCertificationCorrectionTest {
         organizer.setId(11L);
         organizer.setOrganizerRef(ORGANIZER_REF);
         when(organizerMapper.selectByRef(ORGANIZER_REF)).thenReturn(organizer);
+        when(organizerMapper.selectPlatformAdminAccountId(any(LocalDateTime.class))).thenReturn(88L);
+        when(organizerMapper.selectOrganizerAdminAccountId(eq(11L), any(), any(LocalDateTime.class))).thenReturn(99L);
 
         current = new OrganizerCertificationCurrent();
         current.setOrganizerRef(ORGANIZER_REF);
@@ -155,11 +161,16 @@ class OrganizerCertificationCorrectionTest {
         assertEquals("请补正平台联系人材料", certificationCase.getDecisionReason());
         assertNotNull(certificationCase.getDecidedAt());
         verify(todoService).createRequired(argThat(command ->
-                "ORGANIZER_CERTIFICATION_REVIEW".equals(command.todoTypeCode())
+                Long.valueOf(99L).equals(command.assigneeAccountId())
+                        && Long.valueOf(11L).equals(command.organizerId())
+                        && "ORGANIZER_CERTIFICATION_REVIEW".equals(command.todoTypeCode())
                         && CASE_REF.equals(command.sourceEventKey())));
         verify(requiredAuditService).record(argThat(event ->
                 "CORRECTION_REQUIRED".equals(event.reasonCode())));
-        verify(postCommitSupportService).schedule(any(PostCommitSupportService.CommittedEvent.class));
+        verify(postCommitSupportService).schedule(argThat(event ->
+                event.notifications().size() == 1
+                        && Long.valueOf(99L).equals(event.notifications().get(0).recipientAccountId())
+                        && Long.valueOf(ACCOUNT_ID).equals(event.notifications().get(0).createdByAccountId())));
     }
 
     @Test
@@ -206,6 +217,10 @@ class OrganizerCertificationCorrectionTest {
         PrivateObjectStore objectStore = mock(PrivateObjectStore.class);
         when(objectStoreProvider.getIfAvailable()).thenReturn(objectStore);
         String objectRef = "obj_0123456789abcdef0123456789abcdef";
+        when(materialMapper.countByOrganizerAndObjectRef(ORGANIZER_REF, objectRef)).thenReturn(1);
+        FileMetadataEntity existing = new FileMetadataEntity();
+        existing.setId(81L);
+        when(fileMetadataMapper.selectByObjectRef(objectRef)).thenReturn(existing);
         when(objectStore.head(objectRef)).thenReturn(new PrivateObjectStore.StoredObject(
                 objectRef, "application/pdf", 1L, "a".repeat(64), null));
         when(scopeGuard.requireOrganizerAdmin(PRINCIPAL, ORGANIZER_REF))
@@ -241,6 +256,14 @@ class OrganizerCertificationCorrectionTest {
         verify(caseMapper).insert(argThat(item -> "CORRECTION".equals(item.getCaseKind())
                 && "SUBMITTED".equals(item.getCaseStatus())
                 && item.isCurrentProcess() && CASE_REF.equals(item.getSourceCaseRef())));
+        verify(todoService).createRequired(argThat(command ->
+                Long.valueOf(88L).equals(command.assigneeAccountId())
+                        && Long.valueOf(11L).equals(command.organizerId())
+                        && "ORGANIZER_CERTIFICATION_REVIEW".equals(command.todoTypeCode())));
+        verify(postCommitSupportService).schedule(argThat(event ->
+                event.notifications().size() == 1
+                        && Long.valueOf(88L).equals(event.notifications().get(0).recipientAccountId())
+                        && Long.valueOf(ACCOUNT_ID).equals(event.notifications().get(0).createdByAccountId())));
     }
 
     @Test
@@ -265,6 +288,85 @@ class OrganizerCertificationCorrectionTest {
         assertEquals("CERTIFICATION_CORRECTION_NOT_ALLOWED", exception.getErrorCode().name());
         verify(caseMapper, never()).insert(any(OrganizerCertificationCase.class));
         verify(currentMapper, never()).update(any(), anyLong());
+    }
+
+    @Test
+    void rejectsCrossTenantOrUnownedObjectRefBeforeProbingObjectStore() {
+        PrivateObjectStore objectStore = mock(PrivateObjectStore.class);
+        when(objectStoreProvider.getIfAvailable()).thenReturn(objectStore);
+        String foreignObjectRef = "obj_fedcba9876543210fedcba9876543210";
+        when(materialMapper.countByOrganizerAndObjectRef(ORGANIZER_REF, foreignObjectRef)).thenReturn(0);
+        when(fileMetadataMapper.selectOwnedAccessible(foreignObjectRef, ACCOUNT_ID)).thenReturn(null);
+        when(scopeGuard.requireOrganizerAdmin(PRINCIPAL, ORGANIZER_REF))
+                .thenReturn(new ScopeGuard.OrganizerScope(roleContext, organizer, new OrganizerMember()));
+        when(idempotencyGuard.begin(anyString(), anyString(), any()))
+                .thenReturn(new IdempotencyGuard.Decision("ORG_CERT_SUBMIT:" + ORGANIZER_REF + ":CORRECTION",
+                        "key_hash", "request_fingerprint", false, null));
+        certificationCase.setCaseStatus("CORRECTION_REQUIRED");
+        certificationCase.setCurrentProcess(true);
+        current.setProcessStatus("CORRECTION_REQUIRED");
+
+        CertificationMaterialRequest material = new CertificationMaterialRequest();
+        material.setMaterialCode("MAT-ORG-001");
+        material.setObjectRef(foreignObjectRef);
+        OrganizerCertificationSubmissionRequest request = new OrganizerCertificationSubmissionRequest();
+        request.setExpectedVersion(4L);
+        request.setSourceCaseRef(CASE_REF);
+        request.setMaterials(List.of(material));
+
+        BusinessException exception = assertThrows(BusinessException.class,
+                () -> service.submit(PRINCIPAL, ORGANIZER_REF, "CORRECTION", request, List.of(), "idem-cross"));
+
+        assertEquals("FILE_SCOPE_DENIED", exception.getErrorCode().name());
+        verify(objectStore, never()).head(anyString());
+        verify(materialMapper, never()).insert(any());
+        verify(currentMapper, never()).update(any(), anyLong());
+    }
+
+    @Test
+    void allowsOwnedAccessibleFileMetadataAndTransitionsItToBound() {
+        PrivateObjectStore objectStore = mock(PrivateObjectStore.class);
+        when(objectStoreProvider.getIfAvailable()).thenReturn(objectStore);
+        String ownedObjectRef = "obj_11112222333344445555666677778888";
+        String sha256 = "b".repeat(64);
+        FileMetadataEntity metadata = new FileMetadataEntity();
+        metadata.setId(99L);
+        metadata.setOwnerAccountId(ACCOUNT_ID);
+        metadata.setObjectRef(ownedObjectRef);
+        metadata.setObjectMime("application/pdf");
+        metadata.setObjectSizeBytes(128L);
+        metadata.setObjectSha256(sha256);
+        metadata.setLifecycleStatusCode("ACCESSIBLE");
+        metadata.setVersion(1L);
+        when(materialMapper.countByOrganizerAndObjectRef(ORGANIZER_REF, ownedObjectRef)).thenReturn(0);
+        when(fileMetadataMapper.selectOwnedAccessible(ownedObjectRef, ACCOUNT_ID)).thenReturn(metadata);
+        when(fileMetadataMapper.markBound(eq(99L), eq(1L), any(LocalDateTime.class))).thenReturn(1);
+        when(objectStore.head(ownedObjectRef)).thenReturn(new PrivateObjectStore.StoredObject(
+                ownedObjectRef, "application/pdf", 128L, sha256, null));
+        when(scopeGuard.requireOrganizerAdmin(PRINCIPAL, ORGANIZER_REF))
+                .thenReturn(new ScopeGuard.OrganizerScope(roleContext, organizer, new OrganizerMember()));
+        when(idempotencyGuard.begin(anyString(), anyString(), any()))
+                .thenReturn(new IdempotencyGuard.Decision("ORG_CERT_SUBMIT:" + ORGANIZER_REF + ":CORRECTION",
+                        "key_hash", "request_fingerprint", false, null));
+        certificationCase.setCaseStatus("CORRECTION_REQUIRED");
+        certificationCase.setCurrentProcess(true);
+        current.setProcessStatus("CORRECTION_REQUIRED");
+        when(materialMapper.selectMaxVersion(anyString(), eq("MAT-ORG-001"))).thenReturn(0L);
+
+        CertificationMaterialRequest material = new CertificationMaterialRequest();
+        material.setMaterialCode("MAT-ORG-001");
+        material.setObjectRef(ownedObjectRef);
+        OrganizerCertificationSubmissionRequest request = new OrganizerCertificationSubmissionRequest();
+        request.setExpectedVersion(4L);
+        request.setSourceCaseRef(CASE_REF);
+        request.setMaterials(List.of(material));
+
+        ServiceResult<?> result = service.submit(PRINCIPAL, ORGANIZER_REF, "CORRECTION", request,
+                List.of(), "idem-owned-meta");
+
+        assertFalse(result.replayed());
+        verify(fileMetadataMapper).markBound(eq(99L), eq(1L), any(LocalDateTime.class));
+        verify(materialMapper).insert(argThat(item -> Long.valueOf(99L).equals(item.getFileMetadataId())));
     }
 
     private OrganizerCertificationDecisionRequest decision(String code) {

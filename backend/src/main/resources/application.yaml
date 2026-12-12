@@ -14,6 +14,22 @@ app:
     access-key: ${APP_OBJECT_STORAGE_ACCESS_KEY:}
     secret-key: ${APP_OBJECT_STORAGE_SECRET_KEY:}
     region: ${APP_OBJECT_STORAGE_REGION:us-east-1}
+  mail:
+    enabled: ${APP_MAIL_ENABLED:true}
+    host: ${APP_MAIL_SMTP_HOST:}
+    port: ${APP_MAIL_SMTP_PORT:25}
+    username: ${APP_MAIL_SMTP_USERNAME:}
+    password: ${APP_MAIL_SMTP_PASSWORD:}
+    from: ${APP_MAIL_FROM:noreply@foodmarket.local}
+    tls-mode: ${APP_MAIL_TLS_MODE:NONE}
+    connect-timeout-ms: ${APP_MAIL_CONNECT_TIMEOUT_MS:3000}
+    read-timeout-ms: ${APP_MAIL_READ_TIMEOUT_MS:5000}
+    public-base-url: ${APP_PUBLIC_BASE_URL:http://127.0.0.1:5173}
+  ai-service:
+    base-url: ${APP_AI_SERVICE_BASE_URL:}
+    timeout-ms: ${APP_AI_SERVICE_TIMEOUT_MS:65000}
+    min-confidence: ${APP_AI_SERVICE_MIN_CONFIDENCE:0.8}
+    auth-token: ${APP_AI_SERVICE_AUTH_TOKEN:}
 
 security:
   jwt:
@@ -28,3 +44,12 @@ security:
     local-profile: false
     secure: true
     path: /api/v1/auth
+    csrf-path: /
+  login-rate-limit:
+    enabled: ${APP_LOGIN_RATE_LIMIT_ENABLED:true}
+    max-failures-per-account: ${APP_LOGIN_MAX_FAILURES_PER_ACCOUNT:5}
+    account-window-seconds: ${APP_LOGIN_ACCOUNT_WINDOW_SECONDS:300}
+    max-attempts-per-ip: ${APP_LOGIN_MAX_ATTEMPTS_PER_IP:60}
+    ip-window-seconds: ${APP_LOGIN_IP_WINDOW_SECONDS:60}
+    trust-forwarded-for: ${APP_LOGIN_TRUST_FORWARDED_FOR:false}
+    trusted-proxies: ${APP_LOGIN_TRUSTED_PROXIES:}

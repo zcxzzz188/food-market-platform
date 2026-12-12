@@ -5,6 +5,7 @@ import com.zcx.common.exception.ApiExceptions;
 import com.zcx.domain.dto.market.CreateMarketRequest;
 import com.zcx.domain.dto.market.MarketCommandRequest;
 import com.zcx.domain.dto.market.MarketQueryDTO;
+import com.zcx.domain.dto.market.MarketHistoryQueryDTO;
 import com.zcx.domain.dto.market.MarketPublicationRequest;
 import com.zcx.domain.dto.market.PublicMarketQueryDTO;
 import com.zcx.domain.dto.market.UpdateMarketRequest;
@@ -63,6 +64,24 @@ public class MarketLifecycleController {
             @AuthenticationPrincipal SecurityPrincipal principal,
             @PathVariable @Pattern(regexp = "^mkt_[0-9a-f]{32}$") String marketRef) {
         return Result.success(service().get(SecurityPrincipalSupport.require(principal), marketRef));
+    }
+
+    @GetMapping("/markets/{marketRef}/lifecycle-history")
+    public Result<MarketViews.LifecycleHistoryListVO> lifecycleHistory(
+            @AuthenticationPrincipal SecurityPrincipal principal,
+            @PathVariable @Pattern(regexp = "^mkt_[0-9a-f]{32}$") String marketRef,
+            @Valid MarketHistoryQueryDTO query) {
+        return Result.success(service().lifecycleHistory(
+                SecurityPrincipalSupport.require(principal), marketRef, query));
+    }
+
+    @GetMapping("/markets/{marketRef}/publication-history")
+    public Result<MarketViews.PublicationHistoryListVO> publicationHistory(
+            @AuthenticationPrincipal SecurityPrincipal principal,
+            @PathVariable @Pattern(regexp = "^mkt_[0-9a-f]{32}$") String marketRef,
+            @Valid MarketHistoryQueryDTO query) {
+        return Result.success(service().publicationHistory(
+                SecurityPrincipalSupport.require(principal), marketRef, query));
     }
 
     @PatchMapping("/markets/{marketRef}")
@@ -155,14 +174,14 @@ public class MarketLifecycleController {
     }
 
     @GetMapping("/public/markets")
-    public Result<MarketViews.PublicMarketListVO> publicList(@Valid PublicMarketQueryDTO query) {
-        return Result.success(service().publicList(query));
+    public ResponseEntity<Result<MarketViews.PublicMarketListVO>> publicList(@Valid PublicMarketQueryDTO query) {
+        return ResponseEntity.ok().header("Cache-Control","no-store").body(Result.success(service().publicList(query)));
     }
 
     @GetMapping("/public/markets/{marketRef}")
-    public Result<MarketViews.PublicMarket> publicGet(
+    public ResponseEntity<Result<MarketViews.PublicMarket>> publicGet(
             @PathVariable @Pattern(regexp = "^mkt_[0-9a-f]{32}$") String marketRef) {
-        return Result.success(service().publicGet(marketRef));
+        return ResponseEntity.ok().header("Cache-Control","no-store").body(Result.success(service().publicGet(marketRef)));
     }
 
     private ResponseEntity<Result<MarketViews.Market>> command(

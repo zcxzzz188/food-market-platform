@@ -1,6 +1,7 @@
 package com.zcx.domain.entity.organization;
 
 import com.baomidou.mybatisplus.annotation.TableId;
+import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableField;
 import java.time.LocalDateTime;
 import lombok.Data;
@@ -9,7 +10,8 @@ import lombok.Data;
 @Data
 public class OrganizerCertificationHistory {
 
-    @TableId("history_ref")
+    @TableId(value = "history_id", type = IdType.AUTO)
+    private Long id;
     private String historyRef;
     private String organizerRef;
     private String caseRef;

@@ -3,6 +3,14 @@
         PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.zcx.mapper.merchant.MerchantCertificationQueryMapper">
+    <select id="selectMerchantIdByCertRef" resultType="long">
+        SELECT merchant_id FROM merchant_certification WHERE certification_ref=#{certRef}
+    </select>
+    <select id="selectMerchantByIdForUpdate" resultType="com.zcx.domain.entity.merchant.MerchantEntity">
+        SELECT <include refid="merchantColumns"/>
+        FROM merchant WHERE merchant_id=#{merchantId} FOR UPDATE
+    </select>
+
     <sql id="merchantColumns">
         merchant_id AS id, merchant_ref, account_id, merchant_type_code,
         registration_identity_summary, registration_identity_fingerprint,
@@ -11,14 +19,14 @@
     </sql>
 
     <sql id="subjectColumns">
-        subject_certification_id AS id, subject_cert_ref, merchant_id, certification_version,
+        certification_id AS id, certification_ref, cert_kind_code, merchant_id, certification_version,
         current_marker, current_effect_status_code, process_kind_code, origin_process_kind_code, process_status_code,
         decision_code, decision_reason, decided_by_account_id, decided_at,
         invalidation_reason_code, effective_at, expires_at, created_at, updated_at, version
     </sql>
 
     <sql id="qualificationColumns">
-        qualification_certification_id AS id, qualification_cert_ref, merchant_id, certification_version,
+        certification_id AS id, certification_ref, cert_kind_code, merchant_id, certification_version,
         current_marker, current_effect_status_code, process_kind_code, origin_process_kind_code, process_status_code,
         decision_code, decision_reason, decided_by_account_id, decided_at,
         invalidation_reason_code, effective_at, expires_at, subject_applicability_gate_code,
@@ -31,6 +39,134 @@
         SELECT <include refid="merchantColumns"/>
         FROM merchant
         WHERE merchant_ref = #{merchantRef}
+        LIMIT 1
+    </select>
+
+    <select id="selectMerchantByAccount" resultType="com.zcx.domain.entity.merchant.MerchantEntity">
+        SELECT <include refid="merchantColumns"/>
+        FROM merchant
+        WHERE account_id = #{accountId}
+        LIMIT 1
+    </select>
+
+    <select id="existsOtherMerchantByIdentityFingerprint" resultType="boolean">
+        SELECT EXISTS(
+            SELECT 1
+            FROM merchant
+            WHERE registration_identity_fingerprint = #{fingerprint}
+              AND (#{excludeMerchantId} IS NULL OR merchant_id &lt;&gt; #{excludeMerchantId})
+              AND registration_status_code &lt;&gt; 'NOT_ESTABLISHED'
+        )
+    </select>
+
+    <select id="listMerchants" resultType="com.zcx.domain.query.merchant.MerchantSummaryRecord">
+        SELECT m.merchant_id AS id,
+               m.merchant_ref,
+               m.merchant_type_code,
+               m.registration_identity_summary,
+               m.registration_status_code,
+               m.version AS registration_version,
+               m.registration_completed_at,
+               m.created_at,
+               m.updated_at,
+               ms.certification_ref AS subject_submission_ref,
+               ms.current_effect_status_code AS subject_effect_status_code,
+               ms.process_status_code AS subject_process_status_code,
+               ms.version AS subject_version,
+               mq.certification_ref AS qualification_submission_ref,
+               mq.current_effect_status_code AS qualification_effect_status_code,
+               mq.process_status_code AS qualification_process_status_code,
+               mq.version AS qualification_version,
+               (SELECT ua.account_ref
+                FROM todo_item t
+                INNER JOIN user_account ua ON ua.account_id = t.assignee_account_id
+                WHERE t.todo_state_code = 'PENDING'
+                  AND (
+                      (ms.certification_ref IS NOT NULL AND t.source_event_key LIKE CONCAT('MERCHANT_CERTIFICATION:%:', ms.certification_ref))
+                      OR (mq.certification_ref IS NOT NULL AND t.source_event_key LIKE CONCAT('MERCHANT_CERTIFICATION:%:', mq.certification_ref))
+                  )
+                ORDER BY t.todo_item_id DESC
+                LIMIT 1) AS assigned_reviewer_ref,
+               (SELECT ua.login_identifier
+                FROM todo_item t
+                INNER JOIN user_account ua ON ua.account_id = t.assignee_account_id
+                WHERE t.todo_state_code = 'PENDING'
+                  AND (
+                      (ms.certification_ref IS NOT NULL AND t.source_event_key LIKE CONCAT('MERCHANT_CERTIFICATION:%:', ms.certification_ref))
+                      OR (mq.certification_ref IS NOT NULL AND t.source_event_key LIKE CONCAT('MERCHANT_CERTIFICATION:%:', mq.certification_ref))
+                  )
+                ORDER BY t.todo_item_id DESC
+                LIMIT 1) AS assigned_reviewer_login
+        FROM merchant m
+        LEFT JOIN merchant_certification ms ON ms.cert_kind_code='SUBJECT' AND ms.merchant_id = m.merchant_id
+           AND ms.current_marker = 1
+        LEFT JOIN merchant_certification mq ON mq.cert_kind_code='QUALIFICATION' AND mq.merchant_id = m.merchant_id
+           AND mq.current_marker = 1
+        WHERE (#{accountId} IS NULL OR m.account_id = #{accountId})
+          AND (#{registrationStatusCode} IS NULL OR #{registrationStatusCode} = ''
+               OR m.registration_status_code = #{registrationStatusCode})
+          AND (#{processStatusCode} IS NULL OR #{processStatusCode} = ''
+               OR ms.process_status_code = #{processStatusCode}
+               OR mq.process_status_code = #{processStatusCode})
+          AND (#{merchantTypeCode} IS NULL OR #{merchantTypeCode} = ''
+               OR m.merchant_type_code = #{merchantTypeCode})
+        <choose>
+            <when test="sortBy == 'CREATED_ASC'">
+                ORDER BY m.created_at ASC, m.merchant_id ASC
+            </when>
+            <when test="sortBy == 'UPDATED_DESC'">
+                ORDER BY GREATEST(
+                    m.updated_at,
+                    COALESCE(ms.updated_at, m.updated_at),
+                    COALESCE(mq.updated_at, m.updated_at)
+                ) DESC, m.merchant_id DESC
+            </when>
+            <otherwise>
+                ORDER BY m.merchant_id DESC
+            </otherwise>
+        </choose>
+    </select>
+
+    <select id="listActiveReviewers" resultType="com.zcx.domain.query.merchant.ActiveReviewerRecord">
+        SELECT DISTINCT ua.account_id, ua.account_ref, ua.login_identifier
+        FROM account_role ar
+        INNER JOIN business_role br ON br.role_id = ar.role_id
+        INNER JOIN user_account ua ON ua.account_id = ar.account_id
+        WHERE br.role_code = 'PLATFORM_CERT_REVIEWER'
+          AND br.is_effective = TRUE
+          AND ua.account_status_code = 'ACTIVE'
+          AND ar.effective_at &lt;= #{now}
+          AND (ar.revoked_at IS NULL OR ar.revoked_at &gt; #{now})
+        ORDER BY ua.account_id DESC
+        LIMIT 50
+    </select>
+
+    <select id="selectActiveReviewerByAccountId" resultType="com.zcx.domain.query.merchant.ActiveReviewerRecord">
+        SELECT ua.account_id, ua.account_ref, ua.login_identifier
+        FROM account_role ar
+        INNER JOIN business_role br ON br.role_id = ar.role_id
+        INNER JOIN user_account ua ON ua.account_id = ar.account_id
+        WHERE ua.account_id = #{accountId}
+          AND br.role_code = 'PLATFORM_CERT_REVIEWER'
+          AND br.is_effective = TRUE
+          AND ua.account_status_code = 'ACTIVE'
+          AND ar.effective_at &lt;= #{now}
+          AND (ar.revoked_at IS NULL OR ar.revoked_at &gt; #{now})
+        ORDER BY ar.effective_at DESC, ar.account_role_id DESC
+        LIMIT 1
+    </select>
+
+    <select id="selectAssignedReviewerForRefs" resultType="com.zcx.domain.query.merchant.ActiveReviewerRecord">
+        SELECT ua.account_id, ua.account_ref, ua.login_identifier
+        FROM todo_item t
+        INNER JOIN user_account ua ON ua.account_id = t.assignee_account_id
+        WHERE t.todo_state_code = 'PENDING'
+          AND (
+              <foreach collection="resourceRefs" item="ref" separator=" OR ">
+                  t.source_event_key LIKE CONCAT('MERCHANT_CERTIFICATION:%:', #{ref})
+              </foreach>
+          )
+        ORDER BY t.todo_item_id DESC
         LIMIT 1
     </select>
 
@@ -60,7 +196,22 @@
           AND ua.account_status_code = 'ACTIVE'
           AND ar.effective_at &lt;= #{now}
           AND (ar.revoked_at IS NULL OR ar.revoked_at &gt; #{now})
-        ORDER BY ar.account_role_id
+        ORDER BY ar.effective_at DESC, ar.account_role_id DESC
+        LIMIT 1
+    </select>
+
+    <select id="selectActiveReviewerAccountIdByRef" resultType="long">
+        SELECT ar.account_id
+        FROM account_role ar
+        INNER JOIN business_role br ON br.role_id = ar.role_id
+        INNER JOIN user_account ua ON ua.account_id = ar.account_id
+        WHERE ua.account_ref = #{accountRef}
+          AND br.role_code = 'PLATFORM_CERT_REVIEWER'
+          AND br.is_effective = TRUE
+          AND ua.account_status_code = 'ACTIVE'
+          AND ar.effective_at &lt;= #{now}
+          AND (ar.revoked_at IS NULL OR ar.revoked_at &gt; #{now})
+        ORDER BY ar.effective_at DESC, ar.account_role_id DESC
         LIMIT 1
     </select>
 
@@ -74,7 +225,7 @@
           AND ua.account_status_code = 'ACTIVE'
           AND ar.effective_at &lt;= #{now}
           AND (ar.revoked_at IS NULL OR ar.revoked_at &gt; #{now})
-        ORDER BY ar.account_role_id
+        ORDER BY ar.effective_at DESC, ar.account_role_id DESC
         LIMIT 1
     </select>
 
@@ -84,72 +235,140 @@
             FROM todo_item
             WHERE assignee_account_id = #{accountId}
               AND source_event_key LIKE CONCAT('MERCHANT_CERTIFICATION:%:', #{resourceRef})
-              AND todo_state_code IN ('PENDING', 'TRANSFERRED')
+              AND todo_state_code = 'PENDING'
         )
     </select>
 
-    <select id="selectCurrentSubjectForUpdate" resultType="com.zcx.domain.entity.merchant.SubjectCertificationEntity">
+    <select id="selectCurrentSubject" resultType="com.zcx.domain.entity.merchant.MerchantCertificationEntity">
         SELECT <include refid="subjectColumns"/>
-        FROM merchant_subject_certification
-        WHERE merchant_id = #{merchantId}
+        FROM merchant_certification WHERE cert_kind_code='SUBJECT' AND merchant_id = #{merchantId} AND current_marker = 1
+        LIMIT 1
+    </select>
+
+    <select id="selectCurrentQualification" resultType="com.zcx.domain.entity.merchant.MerchantCertificationEntity">
+        SELECT <include refid="qualificationColumns"/>
+        FROM merchant_certification WHERE cert_kind_code='QUALIFICATION' AND merchant_id = #{merchantId} AND current_marker = 1
+        LIMIT 1
+    </select>
+
+    <select id="selectCurrentSubjectForUpdate" resultType="com.zcx.domain.entity.merchant.MerchantCertificationEntity">
+        SELECT <include refid="subjectColumns"/>
+        FROM merchant_certification WHERE cert_kind_code='SUBJECT' AND merchant_id = #{merchantId}
           AND current_marker = 1
         LIMIT 1
         FOR UPDATE
     </select>
 
-    <select id="selectSubjectByRefForUpdate" resultType="com.zcx.domain.entity.merchant.SubjectCertificationEntity">
+    <select id="selectSubjectByRefForUpdate" resultType="com.zcx.domain.entity.merchant.MerchantCertificationEntity">
         SELECT <include refid="subjectColumns"/>
-        FROM merchant_subject_certification
-        WHERE subject_cert_ref = #{subjectRef}
+        FROM merchant_certification WHERE cert_kind_code='SUBJECT' AND certification_ref = #{subjectRef}
         LIMIT 1
         FOR UPDATE
     </select>
 
-    <select id="selectCurrentQualificationForUpdate" resultType="com.zcx.domain.entity.merchant.QualificationCertificationEntity">
+    <select id="selectCurrentQualificationForUpdate" resultType="com.zcx.domain.entity.merchant.MerchantCertificationEntity">
         SELECT <include refid="qualificationColumns"/>
-        FROM merchant_qualification_certification
-        WHERE merchant_id = #{merchantId}
+        FROM merchant_certification WHERE cert_kind_code='QUALIFICATION' AND merchant_id = #{merchantId}
           AND current_marker = 1
         LIMIT 1
         FOR UPDATE
     </select>
 
-    <select id="selectQualificationByRefForUpdate" resultType="com.zcx.domain.entity.merchant.QualificationCertificationEntity">
+    <select id="selectQualificationByRefForUpdate" resultType="com.zcx.domain.entity.merchant.MerchantCertificationEntity">
         SELECT <include refid="qualificationColumns"/>
-        FROM merchant_qualification_certification
-        WHERE qualification_cert_ref = #{qualificationRef}
+        FROM merchant_certification WHERE cert_kind_code='QUALIFICATION' AND certification_ref = #{qualificationRef}
         LIMIT 1
         FOR UPDATE
     </select>
 
     <select id="selectMerchantTypeByQualification" resultType="string">
         SELECT merchant.merchant_type_code
-        FROM merchant_qualification_certification qualification
+        FROM merchant_certification qualification
         INNER JOIN merchant ON merchant.merchant_id = qualification.merchant_id
-        WHERE qualification.qualification_certification_id = #{qualificationId}
+        WHERE qualification.cert_kind_code='QUALIFICATION' AND qualification.certification_id = #{qualificationId}
         LIMIT 1
     </select>
 
     <select id="selectMaterialsBySubject" resultType="com.zcx.domain.entity.merchant.CertificationMaterialEntity">
-        SELECT merchant_material_id AS id, material_ref, subject_certification_id,
-               qualification_certification_id, material_code, material_version,
+        SELECT merchant_material_id AS id, material_ref, certification_id, material_code, material_version,
                applicability_code, material_status_code, submitted_by_account_id,
                submitted_at, manually_confirmed_at, manually_confirmed_by_account_id,
                created_at, updated_at, version
         FROM merchant_certification_material
-        WHERE subject_certification_id = #{certificationId}
+        WHERE certification_id = #{certificationId}
         ORDER BY merchant_material_id
     </select>
 
     <select id="selectMaterialsByQualification" resultType="com.zcx.domain.entity.merchant.CertificationMaterialEntity">
-        SELECT merchant_material_id AS id, material_ref, subject_certification_id,
-               qualification_certification_id, material_code, material_version,
+        SELECT merchant_material_id AS id, material_ref, certification_id, material_code, material_version,
                applicability_code, material_status_code, submitted_by_account_id,
                submitted_at, manually_confirmed_at, manually_confirmed_by_account_id,
                created_at, updated_at, version
         FROM merchant_certification_material
-        WHERE qualification_certification_id = #{certificationId}
+        WHERE certification_id = #{certificationId}
         ORDER BY merchant_material_id
+    </select>
+
+    <select id="selectMaterialFilesBySubject" resultType="com.zcx.domain.query.merchant.MerchantMaterialFileRecord">
+        SELECT m.merchant_material_id AS material_id,
+               m.material_ref,
+               m.material_code,
+               m.material_version,
+               m.applicability_code,
+               fm.object_ref AS file_ref,
+               fm.object_mime,
+               fm.object_size_bytes,
+               fm.object_sha256
+        FROM merchant_certification_material m
+        LEFT JOIN merchant_certification_material_file_link fl
+            ON fl.merchant_material_id = m.merchant_material_id
+        LEFT JOIN file_metadata fm
+            ON fm.file_metadata_id = fl.file_metadata_id
+           AND fm.lifecycle_status_code IN ('ACCESSIBLE', 'BOUND')
+        WHERE m.certification_id = #{certificationId}
+        ORDER BY m.merchant_material_id, fl.merchant_material_file_link_id
+    </select>
+
+    <select id="selectMaterialFilesByQualification" resultType="com.zcx.domain.query.merchant.MerchantMaterialFileRecord">
+        SELECT m.merchant_material_id AS material_id,
+               m.material_ref,
+               m.material_code,
+               m.material_version,
+               m.applicability_code,
+               fm.object_ref AS file_ref,
+               fm.object_mime,
+               fm.object_size_bytes,
+               fm.object_sha256
+        FROM merchant_certification_material m
+        LEFT JOIN merchant_certification_material_file_link fl
+            ON fl.merchant_material_id = m.merchant_material_id
+        LEFT JOIN file_metadata fm
+            ON fm.file_metadata_id = fl.file_metadata_id
+           AND fm.lifecycle_status_code IN ('ACCESSIBLE', 'BOUND')
+        WHERE m.certification_id = #{certificationId}
+        ORDER BY m.merchant_material_id, fl.merchant_material_file_link_id
+    </select>
+
+    <select id="selectAuthorizedMaterialFile" resultType="com.zcx.domain.query.merchant.MerchantMaterialFileRecord">
+        SELECT m.material_ref,
+               m.material_code,
+               m.material_version,
+               m.applicability_code,
+               fm.object_ref AS file_ref,
+               fm.object_mime,
+               fm.object_size_bytes,
+               fm.object_sha256
+        FROM merchant_certification_material m
+        INNER JOIN merchant_certification_material_file_link fl
+            ON fl.merchant_material_id = m.merchant_material_id
+        INNER JOIN file_metadata fm
+            ON fm.file_metadata_id = fl.file_metadata_id
+        LEFT JOIN merchant_certification sc ON sc.cert_kind_code='SUBJECT' AND sc.certification_id = m.certification_id
+        LEFT JOIN merchant_certification qc ON qc.cert_kind_code='QUALIFICATION' AND qc.certification_id = m.certification_id
+        WHERE fm.object_ref = #{fileRef}
+          AND (sc.merchant_id = #{merchantId} OR qc.merchant_id = #{merchantId})
+          AND fm.lifecycle_status_code IN ('ACCESSIBLE', 'BOUND')
+        LIMIT 1
     </select>
 
     <update id="updateMerchant">
@@ -166,7 +385,7 @@
     </update>
 
     <update id="updateSubject">
-        UPDATE merchant_subject_certification
+        UPDATE merchant_certification
         SET current_marker = #{item.currentMarker},
             current_effect_status_code = #{item.currentEffectStatusCode},
             process_kind_code = #{item.processKindCode},
@@ -181,12 +400,12 @@
             expires_at = #{item.expiresAt},
             updated_at = #{item.updatedAt},
             version = #{item.version}
-        WHERE subject_certification_id = #{item.id}
+        WHERE cert_kind_code='SUBJECT' AND certification_id = #{item.id}
           AND version = #{expectedVersion}
     </update>
 
     <update id="updateQualification">
-        UPDATE merchant_qualification_certification
+        UPDATE merchant_certification
         SET current_marker = #{item.currentMarker},
             current_effect_status_code = #{item.currentEffectStatusCode},
             process_kind_code = #{item.processKindCode},
@@ -207,7 +426,7 @@
             subject_gate_last_reviewed_by_account_id = #{item.subjectGateLastReviewedByAccountId},
             updated_at = #{item.updatedAt},
             version = #{item.version}
-        WHERE qualification_certification_id = #{item.id}
+        WHERE cert_kind_code='QUALIFICATION' AND certification_id = #{item.id}
           AND version = #{expectedVersion}
     </update>
 </mapper>

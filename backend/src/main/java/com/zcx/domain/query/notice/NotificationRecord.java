@@ -15,8 +15,23 @@ public class NotificationRecord {
     private LocalDateTime availableAt;
     private LocalDateTime readAt;
     private String deliveryStateCode;
+    private String reachStateCode;
+    private LocalDateTime sentAt;
+    private LocalDateTime deliveredAt;
+    private LocalDateTime confirmedAt;
+    private String confirmNote;
+    private String actionPath;
+    private LocalDateTime dueAt;
     private Long organizerId;
     private Long marketId;
     private String marketRef;
     private String sourceEventKey;
+    private Long ownerAccountId;
+    private String ownerAccountRef;
+    private String recipientAccountRef;
+    private String recipientLoginIdentifier;
+    private String followupStatusCode;
+    private String followupChannelCode;
+    private String followupNote;
+    private LocalDateTime followupAt;
 }

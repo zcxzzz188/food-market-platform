@@ -25,6 +25,18 @@ public class UserAccount {
     /** 账户状态代码。 */
     private String accountStatusCode;
 
+    /** 是否须在首次登录后先修改初始密码。 */
+    private boolean mustChangePassword;
+
+    /** 最近一次修改密码的 UTC 时间。 */
+    private LocalDateTime passwordUpdatedAt;
+
+    /** 联系邮箱（用于站内之外的邮件通知渠道）。 */
+    private String contactEmail;
+
+    /** 是否开启邮件通知。 */
+    private boolean emailNotificationEnabled = true;
+
     /** 创建时间。 */
     private LocalDateTime createdAt;
 

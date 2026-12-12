@@ -21,6 +21,7 @@ import com.zcx.service.objectstorage.ObjectStoreException;
 import com.zcx.service.objectstorage.PrivateObjectStore;
 import java.io.IOException;
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Set;
 import java.util.regex.Pattern;
@@ -46,6 +47,7 @@ public class CertificationFileServiceImpl implements CertificationFileService {
     private final IdempotencyGuard idempotencyGuard;
     private final RequiredAuditService requiredAuditService;
     private final ObjectProvider<PrivateObjectStore> objectStoreProvider;
+    private final com.zcx.service.ScopeGuard scopeGuard;
 
     public CertificationFileServiceImpl(FileMetadataMapper fileMetadataMapper,
                                         CertificationMaterialFileLinkMapper linkMapper,
@@ -53,7 +55,8 @@ public class CertificationFileServiceImpl implements CertificationFileService {
                                         ExternalRefGenerator externalRefGenerator,
                                         IdempotencyGuard idempotencyGuard,
                                         RequiredAuditService requiredAuditService,
-                                        ObjectProvider<PrivateObjectStore> objectStoreProvider) {
+                                        ObjectProvider<PrivateObjectStore> objectStoreProvider,
+                                        com.zcx.service.ScopeGuard scopeGuard) {
         this.fileMetadataMapper = fileMetadataMapper;
         this.linkMapper = linkMapper;
         this.merchantQueryMapper = merchantQueryMapper;
@@ -61,6 +64,7 @@ public class CertificationFileServiceImpl implements CertificationFileService {
         this.idempotencyGuard = idempotencyGuard;
         this.requiredAuditService = requiredAuditService;
         this.objectStoreProvider = objectStoreProvider;
+        this.scopeGuard = scopeGuard;
     }
 
     @Override
@@ -70,9 +74,29 @@ public class CertificationFileServiceImpl implements CertificationFileService {
         if (principal == null || request == null) {
             throw ApiExceptions.validation("文件上传意图请求无效。");
         }
-        requireRegisteredMerchant(principal.accountId());
-        if (!"MERCHANT_CERTIFICATION_MATERIAL".equals(request.getBusinessPurposeCode())) {
+        var role = scopeGuard.resolveApprovedRole(principal.accountId());
+        String purpose = request.getBusinessPurposeCode();
+        if (!Set.of("MERCHANT_CERTIFICATION_MATERIAL", "ACTIVITY_ADMISSION_MATERIAL", "ONSITE_EVIDENCE").contains(purpose)) {
             throw ApiExceptions.businessPrecondition("FILE_PURPOSE_DENIED");
+        }
+        if ("ONSITE_EVIDENCE".equals(purpose)) {
+            if ("FOOD_MERCHANT".equals(role.roleCode())) {
+                requireRegisteredMerchant(principal.accountId());
+            } else if (!Set.of("ORGANIZER_ADMIN", "ORGANIZER_STAFF").contains(role.roleCode())
+                    || role.currentMembers().isEmpty()) {
+                throw ApiExceptions.forbidden();
+            }
+        } else if ("MERCHANT_CERTIFICATION_MATERIAL".equals(purpose)) {
+            if (!"FOOD_MERCHANT".equals(role.roleCode())) {
+                throw ApiExceptions.forbidden();
+            }
+            var merchant = merchantQueryMapper.selectMerchantByAccountForUpdate(principal.accountId());
+            if (merchant != null && !Set.of("IN_PROGRESS", "CORRECTION_REQUIRED", "REGISTRATION_COMPLETED")
+                    .contains(merchant.getRegistrationStatusCode())) {
+                throw ApiExceptions.businessPrecondition("REGISTRATION_NOT_COMPLETED");
+            }
+        } else {
+            requireRegisteredMerchant(principal.accountId());
         }
         IdempotencyGuard.Decision decision = idempotencyGuard.begin(
                 "file:upload-intent:" + principal.accountId(), idempotencyKey, request);
@@ -80,7 +104,7 @@ public class CertificationFileServiceImpl implements CertificationFileService {
             FileMetadataEntity previous = selectOwned(decision.previous().getResultResourceRef(), principal.accountId());
             return new ServiceResult<>(toIntent(previous, request.getBusinessPurposeCode()), true);
         }
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
         FileMetadataEntity metadata = new FileMetadataEntity();
         metadata.setOwnerAccountId(principal.accountId());
         metadata.setObjectRef(externalRefGenerator.generate("obj"));
@@ -155,7 +179,7 @@ public class CertificationFileServiceImpl implements CertificationFileService {
         }
         if (!"ACCESSIBLE".equals(metadata.getLifecycleStatusCode())) {
             metadata.setLifecycleStatusCode("ACCESSIBLE");
-            metadata.setUpdatedAt(LocalDateTime.now());
+            metadata.setUpdatedAt(LocalDateTime.now(ZoneOffset.UTC));
             metadata.setVersion(metadata.getVersion() + 1);
             if (fileMetadataMapper.updateById(metadata) != 1) {
                 throw ApiExceptions.dependencyUnavailable();
@@ -182,13 +206,15 @@ public class CertificationFileServiceImpl implements CertificationFileService {
                             .eq(FileMetadataEntity::getObjectRef, objectRef)
                             .last("LIMIT 1"));
             if (metadata == null || !ownerAccountId.equals(metadata.getOwnerAccountId())
-                    || !"ACCESSIBLE".equals(metadata.getLifecycleStatusCode())) {
+                    || !("ACCESSIBLE".equals(metadata.getLifecycleStatusCode())
+                            || "BOUND".equals(metadata.getLifecycleStatusCode()))
+                    || linkMapper.existsActivityBinding(metadata.getId()) || linkMapper.existsOnsiteBinding(metadata.getId())) {
                 throw ApiExceptions.businessPrecondition("FILE_SCOPE_DENIED");
             }
             CertificationMaterialFileLinkEntity link = new CertificationMaterialFileLinkEntity();
             link.setMerchantMaterialId(merchantMaterialId);
             link.setFileMetadataId(metadata.getId());
-            link.setCreatedAt(LocalDateTime.now());
+            link.setCreatedAt(LocalDateTime.now(ZoneOffset.UTC));
             link.setVersion(0L);
             try {
                 if (linkMapper.insert(link) != 1) {
@@ -198,7 +224,7 @@ public class CertificationFileServiceImpl implements CertificationFileService {
                 throw ApiExceptions.concurrencyConflict();
             }
             metadata.setLifecycleStatusCode("BOUND");
-            metadata.setUpdatedAt(LocalDateTime.now());
+            metadata.setUpdatedAt(LocalDateTime.now(ZoneOffset.UTC));
             metadata.setVersion(metadata.getVersion() + 1);
             fileMetadataMapper.updateById(metadata);
         }
@@ -274,6 +300,6 @@ public class CertificationFileServiceImpl implements CertificationFileService {
                 actionCode + ":" + targetRef,
                 "HUMAN", accountId, null, null, null, actionCode, "FILE_METADATA", targetRef,
                 "SUCCESS", actionCode, null, decision.scope(), decision.keyHash(), decision.requestFingerprint(),
-                "FILE_METADATA", targetRef, LocalDateTime.now()));
+                "FILE_METADATA", targetRef, LocalDateTime.now(ZoneOffset.UTC)));
     }
 }

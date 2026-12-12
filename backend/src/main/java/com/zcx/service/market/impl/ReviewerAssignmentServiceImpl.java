@@ -27,6 +27,7 @@ import com.zcx.service.ScopeGuard;
 import com.zcx.service.ServiceResult;
 import com.zcx.service.notice.TodoService;
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -38,6 +39,9 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @Lazy
 public class ReviewerAssignmentServiceImpl implements ReviewerAssignmentService {
+
+    @jakarta.annotation.Resource
+    private com.zcx.service.identity.RevocationCascadeService revocationCascade;
 
     private final ScopeGuard scopeGuard;
     private final ActivityReviewerAssignmentMapper assignmentMapper;
@@ -70,12 +74,22 @@ public class ReviewerAssignmentServiceImpl implements ReviewerAssignmentService 
     }
 
     @Override
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY, rollbackFor = Exception.class)
+    public void endForRevocation(ActivityReviewerAssignment assignment, LocalDateTime endedAt) {
+        if (assignmentMapper.endCurrent(assignment.getId(),assignment.getVersion(),endedAt,endedAt)!=1) {
+            throw ApiExceptions.concurrencyConflict();
+        }
+    }
+
+    @Override
     @Transactional
     public ServiceResult<MarketViews.ReviewerAssignment> assign(SecurityPrincipal principal,
                                                                String marketRef,
                                                                AssignReviewerRequest request,
                                                                String idempotencyKey) {
+        revocationCascade.serializeAccessChanges();
         ScopeGuard.MarketScope scope = scopeGuard.requireMarketAdmin(principal, marketRef);
+        revocationCascade.lockMarketParents(scope.organizer().getId(),scope.market().getId());
         String idemScope = "account:" + principal.accountId() + ":market:" + marketRef
                 + ":ACTIVITY_REVIEWER_ASSIGNED";
         IdempotencyGuard.Decision decision = idempotencyGuard.begin(idemScope, idempotencyKey,
@@ -90,7 +104,7 @@ public class ReviewerAssignmentServiceImpl implements ReviewerAssignmentService 
             return new ServiceResult<>(toView(replay), true);
         }
 
-        OrganizerMemberRecord member = organizerMemberMapper.selectByRefAndOrganizer(
+        OrganizerMemberRecord member = revocationCascade.lockMember(
                 request.memberRef(), scope.organizer().getId());
         validateMember(member, request.assignedAt());
         ScopeGuard.RoleContext memberRole = scopeGuard.resolveApprovedRole(member.getAccountId());
@@ -100,7 +114,7 @@ public class ReviewerAssignmentServiceImpl implements ReviewerAssignmentService 
         }
         if (RoleCodes.ORGANIZER_STAFF.equals(memberRole.roleCode())
                 && !marketAuthorizationMapper.existsCurrentReviewAuthorization(
-                scope.market().getId(), member.getId(), LocalDateTime.now())) {
+                scope.market().getId(), member.getId(), LocalDateTime.now(ZoneOffset.UTC))) {
             throw ApiExceptions.reviewerNotAuthorized();
         }
 
@@ -113,7 +127,7 @@ public class ReviewerAssignmentServiceImpl implements ReviewerAssignmentService 
             }
         }
 
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
         if (current != null && assignmentMapper.endCurrent(current.getId(), current.getVersion(),
                 request.assignedAt(), now) != 1) {
             throw ApiExceptions.concurrencyConflict();

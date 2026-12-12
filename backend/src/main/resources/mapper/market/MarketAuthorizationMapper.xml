@@ -110,7 +110,7 @@
     <update id="revoke">
         UPDATE market_authorization
         SET is_current = FALSE,
-            revoked_at = #{revokedAt},
+            revoked_at = GREATEST(#{revokedAt},effective_at),
             revoked_by_account_id = #{revokedByAccountId},
             revocation_reason = #{reason},
             version = version + 1,

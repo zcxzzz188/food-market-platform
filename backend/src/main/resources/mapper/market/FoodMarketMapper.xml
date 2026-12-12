@@ -6,17 +6,28 @@
     <sql id="marketColumns">
         market_id AS id, market_ref, organizer_id, display_name,
         created_by_account_id, version, created_at, updated_at,
-        slice1_display_name, slice1_category_code, slice1_region_code, slice1_venue_summary,
-        slice1_planned_start_at, slice1_planned_end_at, slice1_fact_started_at, slice1_fact_ended_at,
-        slice1_lifecycle_status, slice1_application_status, slice1_public_status,
-        slice1_demo_data_flag, slice1_market_version, slice1_created_by_account_ref,
-        slice1_created_at, slice1_updated_at
+        category_code, region_code, venue_summary,
+        planned_start_at, planned_end_at, fact_started_at, fact_ended_at,
+        lifecycle_status, application_status, public_status,
+        demo_data_flag, recruitment_fee_summary, recruitment_operating_conditions,
+        recruitment_application_open_at, recruitment_application_deadline_at,
+        recruitment_result_expected_summary, recruitment_total_booth_slots,
+        recruitment_category_quotas_json, recruitment_allowed_merchant_types_json,
+        recruitment_mode, recruitment_invite_token
     </sql>
 
     <select id="selectByRef" resultType="com.zcx.domain.entity.market.FoodMarket">
         SELECT <include refid="marketColumns"/>
         FROM food_market
         WHERE market_ref = #{marketRef}
+        LIMIT 1
+    </select>
+
+    <select id="selectByInviteToken" resultType="com.zcx.domain.entity.market.FoodMarket">
+        SELECT <include refid="marketColumns"/>
+        FROM food_market
+        WHERE recruitment_invite_token = #{inviteToken}
+          AND lifecycle_status IS NOT NULL
         LIMIT 1
     </select>
 
@@ -32,7 +43,7 @@
         SELECT <include refid="marketColumns"/>
         FROM food_market
         WHERE market_ref = #{marketRef}
-          AND slice1_lifecycle_status IS NOT NULL
+          AND lifecycle_status IS NOT NULL
         FOR UPDATE
     </select>
 
@@ -40,62 +51,201 @@
         SELECT <include refid="marketColumns"/>
         FROM food_market
         WHERE organizer_id = #{organizerId}
-          AND slice1_lifecycle_status IS NOT NULL
+          AND lifecycle_status IS NOT NULL
           <if test="lifecycleStatus != null and lifecycleStatus != ''">
-              AND slice1_lifecycle_status = #{lifecycleStatus}
+              AND lifecycle_status = #{lifecycleStatus}
           </if>
           <if test="applicationStatus != null and applicationStatus != ''">
-              AND slice1_application_status = #{applicationStatus}
+              AND application_status = #{applicationStatus}
           </if>
         ORDER BY market_id
     </select>
 
+    <sql id="publicOrganizationBoundary">
+        AND (food_market.lifecycle_status IN ('FACT_ENDED','TERMINATED','CANCELED') OR (
+          food_market.lifecycle_status IN ('CREATED_NOT_OPEN','WAITING_TO_START','STARTED')
+          AND EXISTS (SELECT 1 FROM organizer o WHERE o.organizer_id=food_market.organizer_id
+            AND o.cert_effect_status='APPROVED_VALID'
+            AND (o.cert_valid_from IS NULL OR o.cert_valid_from &lt;= #{now})
+            AND (o.cert_valid_until IS NULL OR o.cert_valid_until &gt; #{now}))
+          AND NOT EXISTS (SELECT 1 FROM organizer_certification_history h
+            WHERE h.organizer_id=food_market.organizer_id AND h.to_effect_status IN ('INVALIDATED','REJECTED')
+              AND h.audit_log_id &gt; COALESCE((SELECT MAX(ph.audit_log_id) FROM food_market_publication_history ph
+                WHERE ph.market_id=food_market.market_id AND ph.action_code='PUBLISH'),0))))
+    </sql>
+    <select id="selectPublicSlice1" resultType="com.zcx.domain.entity.market.FoodMarket">
+        SELECT <include refid="marketColumns"/> FROM food_market
+        WHERE market_ref=#{marketRef} AND public_status='PUBLISHED'
+        <include refid="publicOrganizationBoundary"/>
+    </select>
     <select id="listPublishedSlice1" resultType="com.zcx.domain.entity.market.FoodMarket">
         SELECT <include refid="marketColumns"/>
         FROM food_market
-        WHERE slice1_lifecycle_status IS NOT NULL
-          AND slice1_public_status = 'PUBLISHED'
+        WHERE lifecycle_status IS NOT NULL
+          AND public_status = 'PUBLISHED'
+        <include refid="publicOrganizationBoundary"/>
         ORDER BY market_id
+    </select>
+
+    <select id="listRecruitingSlice1" resultType="com.zcx.domain.entity.market.FoodMarket">
+        SELECT fm.market_id AS id, fm.market_ref, fm.organizer_id, fm.display_name,
+               fm.created_by_account_id, fm.version, fm.created_at, fm.updated_at,
+               fm.category_code, fm.region_code, fm.venue_summary,
+               fm.planned_start_at, fm.planned_end_at, fm.fact_started_at, fm.fact_ended_at,
+               fm.lifecycle_status, fm.application_status, fm.public_status,
+               fm.demo_data_flag, fm.recruitment_fee_summary, fm.recruitment_operating_conditions,
+               fm.recruitment_application_open_at, fm.recruitment_application_deadline_at,
+               fm.recruitment_result_expected_summary, fm.recruitment_total_booth_slots,
+               fm.recruitment_category_quotas_json, fm.recruitment_allowed_merchant_types_json,
+               fm.recruitment_mode, fm.recruitment_invite_token
+        FROM food_market fm
+        JOIN organizer o ON o.organizer_id = fm.organizer_id
+        WHERE fm.lifecycle_status = 'CREATED_NOT_OPEN'
+          AND fm.application_status = 'OPEN'
+          AND fm.recruitment_mode = 'PUBLIC_AND_INVITE'
+          AND o.cert_effect_status = 'APPROVED_VALID'
+          AND (o.cert_valid_from IS NULL OR o.cert_valid_from &lt;= #{now})
+          AND (o.cert_valid_until IS NULL OR o.cert_valid_until &gt; #{now})
+          <if test="regionCode != null and regionCode != ''">
+              AND fm.region_code = #{regionCode}
+          </if>
+          <if test="startFrom != null">
+              AND fm.planned_start_at &gt;= #{startFrom}
+          </if>
+          <if test="startTo != null">
+              AND fm.planned_start_at &lt;= #{startTo}
+          </if>
+          <if test="allowedMerchantType != null and allowedMerchantType != ''">
+              AND (fm.recruitment_allowed_merchant_types_json IS NULL
+                   OR JSON_CONTAINS(fm.recruitment_allowed_merchant_types_json, JSON_QUOTE(#{allowedMerchantType})))
+          </if>
+          <if test="minRemainingSlots != null">
+              AND fm.recruitment_total_booth_slots IS NOT NULL
+              AND GREATEST(0, fm.recruitment_total_booth_slots - (
+                  SELECT COUNT(*) FROM activity_application aa
+                  JOIN participation_decision pd ON pd.application_id = aa.application_id AND pd.current_marker = TRUE
+                  WHERE aa.market_id = fm.market_id AND aa.current_marker = TRUE
+                    AND pd.conclusion_code = 'ALLOW' AND pd.effect_status_code = 'CURRENT'
+              )) &gt;= #{minRemainingSlots}
+          </if>
+        ORDER BY fm.planned_start_at ASC, fm.market_id DESC
+    </select>
+
+    <select id="countCurrentApproved" resultType="int">
+        SELECT COUNT(*)
+        FROM activity_application aa
+        JOIN participation_decision pd ON pd.application_id = aa.application_id AND pd.current_marker = TRUE
+        WHERE aa.market_id = #{marketId}
+          AND aa.current_marker = TRUE
+          AND pd.conclusion_code = 'ALLOW'
+          AND pd.effect_status_code = 'CURRENT'
+    </select>
+
+    <select id="countCurrentAllocated" resultType="int">
+        SELECT COUNT(*)
+        FROM onsite_participation op
+        JOIN onsite_allocation oa ON oa.onsite_id = op.onsite_id AND oa.current_marker = TRUE
+        WHERE op.market_id = #{marketId}
     </select>
 
     <insert id="insertSlice1" useGeneratedKeys="true" keyProperty="market.id" keyColumn="market_id">
         INSERT INTO food_market (
-            market_ref, organizer_id, display_name, created_by_account_id, version, created_at, updated_at,
-            slice1_display_name, slice1_category_code, slice1_region_code, slice1_venue_summary,
-            slice1_planned_start_at, slice1_planned_end_at, slice1_fact_started_at, slice1_fact_ended_at,
-            slice1_lifecycle_status, slice1_application_status, slice1_public_status, slice1_demo_data_flag,
-            slice1_market_version, slice1_created_by_account_ref, slice1_created_at, slice1_updated_at
+            market_ref,
+            organizer_id,
+            display_name,
+            created_by_account_id,
+            version,
+            created_at,
+            updated_at,
+            category_code,
+            region_code,
+            venue_summary,
+            planned_start_at,
+            planned_end_at,
+            fact_started_at,
+            fact_ended_at,
+            lifecycle_status,
+            application_status,
+            public_status,
+            demo_data_flag,
+            recruitment_fee_summary,
+            recruitment_operating_conditions,
+            recruitment_application_open_at,
+            recruitment_application_deadline_at,
+            recruitment_result_expected_summary,
+            recruitment_total_booth_slots,
+            recruitment_category_quotas_json,
+            recruitment_allowed_merchant_types_json,
+            recruitment_mode,
+            recruitment_invite_token
         ) VALUES (
-            #{market.marketRef}, #{market.organizerId}, #{market.slice1DisplayName}, #{market.createdByAccountId},
-            #{market.version}, #{market.createdAt}, #{market.updatedAt}, #{market.slice1DisplayName},
-            #{market.slice1CategoryCode}, #{market.slice1RegionCode}, #{market.slice1VenueSummary},
-            #{market.slice1PlannedStartAt}, #{market.slice1PlannedEndAt}, #{market.slice1FactStartedAt},
-            #{market.slice1FactEndedAt}, #{market.slice1LifecycleStatus}, #{market.slice1ApplicationStatus},
-            #{market.slice1PublicStatus}, #{market.slice1DemoDataFlag}, #{market.slice1MarketVersion},
-            #{market.slice1CreatedByAccountRef}, #{market.slice1CreatedAt}, #{market.slice1UpdatedAt}
+            #{market.marketRef},
+            #{market.organizerId},
+            #{market.displayName},
+            #{market.createdByAccountId},
+            #{market.version},
+            #{market.createdAt},
+            #{market.updatedAt},
+            #{market.categoryCode},
+            #{market.regionCode},
+            #{market.venueSummary},
+            #{market.plannedStartAt},
+            #{market.plannedEndAt},
+            #{market.factStartedAt},
+            #{market.factEndedAt},
+            #{market.lifecycleStatus},
+            #{market.applicationStatus},
+            #{market.publicStatus},
+            #{market.demoDataFlag},
+            #{market.recruitmentFeeSummary},
+            #{market.recruitmentOperatingConditions},
+            #{market.recruitmentApplicationOpenAt},
+            #{market.recruitmentApplicationDeadlineAt},
+            #{market.recruitmentResultExpectedSummary},
+            #{market.recruitmentTotalBoothSlots},
+            #{market.recruitmentCategoryQuotasJson},
+            #{market.recruitmentAllowedMerchantTypesJson},
+            #{market.recruitmentMode},
+            #{market.recruitmentInviteToken}
         )
     </insert>
 
     <update id="updateSlice1">
         UPDATE food_market
-        SET slice1_display_name = #{market.slice1DisplayName},
-            slice1_category_code = #{market.slice1CategoryCode},
-            slice1_region_code = #{market.slice1RegionCode},
-            slice1_venue_summary = #{market.slice1VenueSummary},
-            slice1_planned_start_at = #{market.slice1PlannedStartAt},
-            slice1_planned_end_at = #{market.slice1PlannedEndAt},
-            slice1_fact_started_at = #{market.slice1FactStartedAt},
-            slice1_fact_ended_at = #{market.slice1FactEndedAt},
-            slice1_lifecycle_status = #{market.slice1LifecycleStatus},
-            slice1_application_status = #{market.slice1ApplicationStatus},
-            slice1_public_status = #{market.slice1PublicStatus},
-            slice1_demo_data_flag = #{market.slice1DemoDataFlag},
-            slice1_market_version = #{market.slice1MarketVersion},
-            slice1_updated_at = #{market.slice1UpdatedAt},
-            version = version + 1,
-            updated_at = #{market.slice1UpdatedAt}
+        SET display_name = #{market.displayName},
+            category_code = #{market.categoryCode},
+            region_code = #{market.regionCode},
+            venue_summary = #{market.venueSummary},
+            planned_start_at = #{market.plannedStartAt},
+            planned_end_at = #{market.plannedEndAt},
+            fact_started_at = #{market.factStartedAt},
+            fact_ended_at = #{market.factEndedAt},
+            lifecycle_status = #{market.lifecycleStatus},
+            application_status = #{market.applicationStatus},
+            public_status = #{market.publicStatus},
+            demo_data_flag = #{market.demoDataFlag},
+            version = #{market.version},
+            updated_at = #{market.updatedAt},
+            recruitment_fee_summary = #{market.recruitmentFeeSummary},
+            recruitment_operating_conditions = #{market.recruitmentOperatingConditions},
+            recruitment_application_open_at = #{market.recruitmentApplicationOpenAt},
+            recruitment_application_deadline_at = #{market.recruitmentApplicationDeadlineAt},
+            recruitment_result_expected_summary = #{market.recruitmentResultExpectedSummary},
+            recruitment_total_booth_slots = #{market.recruitmentTotalBoothSlots},
+            recruitment_category_quotas_json = #{market.recruitmentCategoryQuotasJson},
+            recruitment_allowed_merchant_types_json = #{market.recruitmentAllowedMerchantTypesJson},
+            recruitment_mode = #{market.recruitmentMode},
+            recruitment_invite_token = #{market.recruitmentInviteToken}
         WHERE market_id = #{market.id}
-          AND slice1_market_version = #{expectedVersion}
-          AND slice1_lifecycle_status IS NOT NULL
+          AND version = #{expectedVersion}
+          AND lifecycle_status IS NOT NULL
+    </update>
+
+    <update id="updateInviteToken">
+        UPDATE food_market
+        SET recruitment_invite_token = #{inviteToken},
+            updated_at = #{updatedAt}
+        WHERE market_id = #{marketId}
+          AND lifecycle_status IS NOT NULL
     </update>
 </mapper>

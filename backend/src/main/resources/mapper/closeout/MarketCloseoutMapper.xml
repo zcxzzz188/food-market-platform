@@ -1,0 +1,166 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.zcx.mapper.closeout.MarketCloseoutMapper">
+    <select id="counts" resultType="com.zcx.domain.entity.closeout.CloseoutRecords$Counts">
+        SELECT
+        (SELECT COUNT(*) FROM onsite_rectification r JOIN onsite_participation s ON s.onsite_id=r.onsite_id
+         JOIN food_market m ON m.market_id=s.market_id WHERE m.market_ref=#{marketRef} AND r.state_code!='CLOSED') AS open_rectifications,
+        (SELECT COUNT(*) FROM onsite_inspection i JOIN onsite_participation s ON s.onsite_id=i.onsite_id
+         JOIN food_market m ON m.market_id=s.market_id WHERE m.market_ref=#{marketRef} AND i.outcome_code='ABNORMAL'
+         AND NOT EXISTS (SELECT 1 FROM onsite_rectification r WHERE r.inspection_id=i.inspection_id)) AS unhandled_inspections,
+        (SELECT COUNT(*) FROM onsite_participation s JOIN food_market m ON m.market_id=s.market_id
+         WHERE m.market_ref=#{marketRef} AND s.attendance_status IN ('MANUAL_PENDING','OFFLINE_PENDING','LATE_PENDING','EXCEPTION')) AS pending_attendance
+    </select>
+    <select id="certificationSnapshot" resultType="string">
+        SELECT JSON_OBJECT('organizerEffect',COALESCE(o.cert_effect_status,'UNAVAILABLE'),
+          'subjectUnavailable',(SELECT COUNT(*) FROM activity_application a JOIN merchant m ON m.merchant_id=a.merchant_id
+             WHERE a.market_id=f.market_id AND a.status_code!='DRAFT' AND NOT EXISTS (
+               SELECT 1 FROM merchant_certification sc WHERE sc.cert_kind_code='SUBJECT' AND sc.merchant_id=m.merchant_id AND sc.current_marker=1
+               AND sc.current_effect_status_code='APPROVED_VALID' AND sc.effective_at&lt;=#{now}
+               AND (sc.expires_at IS NULL OR sc.expires_at&gt;#{now}))),
+          'qualificationUnavailable',(SELECT COUNT(*) FROM activity_application a JOIN merchant m ON m.merchant_id=a.merchant_id
+             WHERE a.market_id=f.market_id AND a.status_code!='DRAFT' AND NOT EXISTS (
+               SELECT 1 FROM merchant_certification qc WHERE qc.cert_kind_code='QUALIFICATION' AND qc.merchant_id=m.merchant_id AND qc.current_marker=1
+               AND qc.current_effect_status_code='APPROVED_VALID' AND qc.subject_applicability_gate_code='CLEAR'
+               AND qc.effective_at&lt;=#{now} AND (qc.expires_at IS NULL OR qc.expires_at&gt;#{now}))))
+        FROM food_market f JOIN organizer o ON o.organizer_id=f.organizer_id
+        WHERE f.market_ref=#{marketRef}
+    </select>
+    <select id="factCount" resultType="int">
+        SELECT COUNT(*) FROM activity_application a JOIN food_market m ON m.market_id=a.market_id
+        WHERE m.market_ref=#{marketRef} AND a.status_code!='DRAFT'
+    </select>
+    <select id="completion" resultType="com.zcx.domain.entity.closeout.CloseoutRecords$Completion">
+        SELECT (SELECT rp.market_ref FROM food_market rp WHERE rp.market_id=market_closeout.market_id) AS market_ref,state_code,(SELECT rp.check_ref FROM market_end_check rp WHERE rp.check_id=market_closeout.latest_check_id) AS latest_check_ref,version FROM market_closeout WHERE market_closeout.market_id=(SELECT rp.market_id FROM food_market rp WHERE rp.market_ref=#{marketRef})
+    </select>
+    <sql id="checkColumns">c.check_ref,(SELECT rp.market_ref FROM food_market rp WHERE rp.market_id=c.market_id) AS market_ref,c.open_rectifications,c.unhandled_inspections,c.pending_attendance,
+        c.certification_snapshot,c.result_code,c.reason_summary,c.actor_account_id,u.account_ref AS actor_account_ref,c.recorded_at,c.version</sql>
+    <select id="check" resultType="com.zcx.domain.entity.closeout.CloseoutRecords$Check">
+        SELECT <include refid="checkColumns"/> FROM market_end_check c JOIN user_account u ON u.account_id=c.actor_account_id WHERE c.check_ref=#{checkRef}
+    </select>
+    <select id="checks" resultType="com.zcx.domain.entity.closeout.CloseoutRecords$Check">
+        SELECT <include refid="checkColumns"/> FROM market_end_check c JOIN user_account u ON u.account_id=c.actor_account_id
+        WHERE c.market_id=(SELECT rp.market_id FROM food_market rp WHERE rp.market_ref=#{marketRef}) ORDER BY c.check_id DESC
+    </select>
+    <insert id="insertCheck">
+        INSERT INTO market_end_check (check_ref,market_id,open_rectifications,unhandled_inspections,pending_attendance,certification_snapshot,result_code,reason_summary,actor_account_id,recorded_at,version) VALUES (#{checkRef},(SELECT rp.market_id FROM food_market rp WHERE rp.market_ref=#{marketRef}),#{openRectifications},#{unhandledInspections},#{pendingAttendance},#{certificationSnapshot},#{resultCode},#{reasonSummary},#{actorAccountId},#{recordedAt},#{version})
+    </insert>
+    <insert id="insertCompletion">
+        INSERT INTO market_closeout (market_id,state_code,latest_check_id,version) VALUES ((SELECT rp.market_id FROM food_market rp WHERE rp.market_ref=#{marketRef}),#{stateCode},(SELECT rp.check_id FROM market_end_check rp WHERE rp.check_ref=#{latestCheckRef}),#{version})
+    </insert>
+    <update id="updateCompletion">
+        UPDATE market_closeout SET state_code=#{item.stateCode},latest_check_id=(SELECT rp.check_id FROM market_end_check rp WHERE rp.check_ref=#{item.latestCheckRef}),version=#{item.version}
+        WHERE market_id=(SELECT rp.market_id FROM food_market rp WHERE rp.market_ref=#{item.marketRef}) AND version=#{expected} AND state_code='END_CHECKING'
+    </update>
+    <update id="settleCloseoutTodos">
+        UPDATE todo_item SET todo_state_code='COMPLETED',completed_at=UTC_TIMESTAMP(6),completed_by_account_id=#{actor},
+          updated_at=UTC_TIMESTAMP(6),version=version+1
+        WHERE source_event_key IN (SELECT check_ref FROM market_end_check WHERE market_end_check.market_id=(SELECT rp.market_id FROM food_market rp WHERE rp.market_ref=#{marketRef}))
+          AND todo_state_code='PENDING' AND todo_type_code='MARKET_CLOSEOUT_REVIEW'
+    </update>
+    <sql id="publicationColumns">p.publication_ref,p.onsite_id,s.onsite_ref,s.application_id,a.application_ref,m.market_ref,me.account_id AS merchant_account_id,
+        p.period_code,p.state_code,p.merchant_display_name,p.booth_display_name,p.basis_summary,p.merchant_confirmed,p.consent_source_code,p.version</sql>
+    <sql id="publicationJoins">FROM participation_publication p JOIN onsite_participation s ON s.onsite_id=p.onsite_id
+        JOIN food_market m ON m.market_id=s.market_id JOIN activity_application a ON a.application_id=s.application_id
+        JOIN merchant me ON me.merchant_id=a.merchant_id</sql>
+    <select id="publication" resultType="com.zcx.domain.entity.closeout.CloseoutRecords$Publication">
+        SELECT <include refid="publicationColumns"/> <include refid="publicationJoins"/> WHERE p.publication_ref=#{publicationRef}
+    </select>
+    <select id="byOnsite" resultType="com.zcx.domain.entity.closeout.CloseoutRecords$Publication">
+        SELECT <include refid="publicationColumns"/> <include refid="publicationJoins"/> WHERE s.onsite_ref=#{onsiteRef}
+    </select>
+    <insert id="insertPublication">
+        INSERT INTO participation_publication(publication_ref,onsite_id,period_code,state_code,merchant_display_name,booth_display_name,basis_summary,merchant_confirmed,consent_source_code,version)
+        VALUES(#{publicationRef},#{onsiteId},#{periodCode},#{stateCode},#{merchantDisplayName},#{boothDisplayName},#{basisSummary},#{merchantConfirmed},#{consentSourceCode},#{version})
+    </insert>
+    <update id="updatePublication">
+        UPDATE participation_publication SET period_code=#{item.periodCode},state_code=#{item.stateCode},merchant_display_name=#{item.merchantDisplayName},
+          booth_display_name=#{item.boothDisplayName},basis_summary=#{item.basisSummary},merchant_confirmed=#{item.merchantConfirmed},
+          consent_source_code=#{item.consentSourceCode},version=#{item.version}
+        WHERE publication_ref=#{item.publicationRef} AND version=#{expected}
+    </update>
+    <insert id="insertPublicationHistory">
+        INSERT INTO participation_publication_history (history_ref,publication_id,action_code,snapshot_json,actor_account_id,recorded_at,version) VALUES (#{historyRef},(SELECT rp.publication_id FROM participation_publication rp WHERE rp.publication_ref=#{publicationRef}),#{actionCode},#{snapshotJson},#{actorAccountId},#{recordedAt},#{version})
+    </insert>
+    <update id="settlePublicationTodos">
+        UPDATE todo_item SET todo_state_code='COMPLETED',completed_at=UTC_TIMESTAMP(6),completed_by_account_id=#{actor},
+          updated_at=UTC_TIMESTAMP(6),version=version+1
+        WHERE source_event_key LIKE CONCAT('PUBLICATION:',#{ref},':%') AND todo_state_code='PENDING'
+          AND todo_type_code='PARTICIPATION_PUBLICATION_REVIEW'
+    </update>
+    <select id="publicationHistory" resultType="com.zcx.domain.entity.closeout.CloseoutRecords$PublicationHistory">
+        SELECT h.history_ref,(SELECT rp.publication_ref FROM participation_publication rp WHERE rp.publication_id=h.publication_id) AS publication_ref,h.action_code,h.snapshot_json,h.actor_account_id,u.account_ref AS actor_account_ref,h.recorded_at,h.version
+        FROM participation_publication_history h JOIN user_account u ON u.account_id=h.actor_account_id
+        WHERE h.publication_id=(SELECT rp.publication_id FROM participation_publication rp WHERE rp.publication_ref=#{publicationRef}) ORDER BY h.history_id DESC
+    </select>
+    <select id="publicParticipations" resultType="com.zcx.domain.vo.closeout.CloseoutViews$PublicParticipation">
+        SELECT p.publication_ref,m.market_ref,p.merchant_display_name,p.booth_display_name,m.demo_data_flag AS demo_data_flag,p.period_code
+        FROM participation_publication p
+        JOIN onsite_participation s ON s.onsite_id=p.onsite_id
+        JOIN activity_application a ON a.application_id=s.application_id
+        JOIN food_market m ON m.market_id=s.market_id
+        LEFT JOIN activity_application_publication_consent c ON c.application_id=s.application_id
+        WHERE m.market_ref=#{marketRef} AND m.public_status='PUBLISHED' AND p.state_code='PUBLISHED'
+          AND (p.merchant_display_name IS NULL OR p.merchant_confirmed=1)
+          AND (p.consent_source_code!='APPLICATION_CONSENT'
+            OR (c.consent_granted=1 AND c.withdrawn_at IS NULL))
+          AND ((m.lifecycle_status IN ('FACT_ENDED','TERMINATED') AND p.period_code='POST_EVENT')
+            OR (m.lifecycle_status NOT IN ('FACT_ENDED','CANCELED','TERMINATED') AND p.period_code='ACTIVE'))
+          AND (p.period_code='POST_EVENT' OR (
+            EXISTS (SELECT 1 FROM merchant_certification cs WHERE cs.merchant_id=a.merchant_id
+              AND cs.cert_kind_code='SUBJECT' AND cs.current_marker=1 AND cs.current_effect_status_code='APPROVED_VALID'
+              AND (cs.effective_at IS NULL OR cs.effective_at &lt;= UTC_TIMESTAMP(6))
+              AND (cs.expires_at IS NULL OR cs.expires_at &gt; UTC_TIMESTAMP(6)))
+            AND EXISTS (SELECT 1 FROM merchant_certification cq WHERE cq.merchant_id=a.merchant_id
+              AND cq.cert_kind_code='QUALIFICATION' AND cq.current_marker=1 AND cq.current_effect_status_code='APPROVED_VALID'
+              AND cq.subject_applicability_gate_code='CLEAR'
+              AND (cq.effective_at IS NULL OR cq.effective_at &lt;= UTC_TIMESTAMP(6))
+              AND (cq.expires_at IS NULL OR cq.expires_at &gt; UTC_TIMESTAMP(6)))
+            AND a.reassessment_code='CLEAR'
+            AND NOT EXISTS (SELECT 1 FROM merchant_certification_state_transition lost
+              JOIN merchant_certification cert ON cert.certification_id=lost.certification_id
+              WHERE cert.merchant_id=a.merchant_id AND lost.state_dimension_code='EFFECTIVENESS'
+                AND lost.to_state_code!='APPROVED_VALID'
+                AND lost.occurred_at &gt;= COALESCE((SELECT MAX(ph.recorded_at)
+                  FROM participation_publication_history ph WHERE ph.publication_id=p.publication_id
+                    AND ph.action_code IN ('PUBLISH','BATCH_PUBLISH')),'1000-01-01'))
+            AND NOT EXISTS (SELECT 1 FROM organizer_certification_history lost
+              WHERE lost.organizer_id=m.organizer_id AND lost.to_effect_status IN ('INVALIDATED','REJECTED')
+                AND lost.audit_log_id &gt; COALESCE((SELECT MAX(pa.audit_log_id) FROM audit_log pa
+                  WHERE pa.target_ref=p.publication_ref AND pa.target_type_code='PARTICIPATION_PUBLICATION'
+                    AND pa.action_code IN ('PARTICIPATION_PUBLICATION_PUBLISH','PARTICIPATION_PUBLICATION_BATCH_PUBLISH')),0))
+            AND a.subject_cursor &gt;= (SELECT COALESCE(MAX(t.transition_id),0)
+              FROM merchant_certification_state_transition t JOIN merchant_certification c ON c.certification_id=t.certification_id
+              WHERE c.merchant_id=a.merchant_id AND c.cert_kind_code='SUBJECT'
+                AND t.state_dimension_code='EFFECTIVENESS' AND t.to_state_code!='APPROVED_VALID')
+            AND a.qualification_cursor &gt;= (SELECT COALESCE(MAX(t.transition_id),0)
+              FROM merchant_certification_state_transition t JOIN merchant_certification c ON c.certification_id=t.certification_id
+              WHERE c.merchant_id=a.merchant_id AND c.cert_kind_code='QUALIFICATION'
+                AND t.state_dimension_code='EFFECTIVENESS' AND t.to_state_code!='APPROVED_VALID')
+            AND a.organizer_cursor &gt;= (SELECT COALESCE(MAX(h.audit_log_id),0)
+              FROM organizer_certification_history h WHERE h.organizer_id=m.organizer_id
+                AND h.to_effect_status IN ('INVALIDATED','REJECTED'))))
+        ORDER BY p.publication_ref
+    </select>
+    <select id="allocatedCandidates" resultType="com.zcx.domain.entity.closeout.CloseoutRecords$AllocatedPublicationCandidate">
+        SELECT s.onsite_id, s.onsite_ref, a.application_id, a.application_ref, me.merchant_ref,
+               me.account_id AS merchant_account_id, b.code AS booth_code, b.label AS booth_label,
+               c.consent_granted, c.allow_merchant_name, c.allow_booth_name,
+               c.authorized_merchant_display_name, c.consented_at, c.withdrawn_at, c.withdraw_reason,
+               p.publication_ref, p.period_code AS publication_period_code, p.state_code AS publication_state_code,
+               p.merchant_display_name AS publication_merchant_display_name,
+               p.booth_display_name AS publication_booth_display_name,
+               p.consent_source_code AS publication_consent_source_code,
+               p.version AS publication_version
+        FROM onsite_participation s
+        JOIN food_market m ON m.market_id = s.market_id
+        JOIN onsite_allocation al ON al.onsite_id = s.onsite_id AND al.current_marker = TRUE
+        JOIN onsite_booth b ON b.booth_id = al.booth_id
+        JOIN activity_application a ON a.application_id = s.application_id
+        JOIN merchant me ON me.merchant_id = a.merchant_id
+        LEFT JOIN activity_application_publication_consent c ON c.application_id = a.application_id
+        LEFT JOIN participation_publication p ON p.onsite_id = s.onsite_id
+        WHERE m.market_ref = #{marketRef}
+        ORDER BY b.code ASC, s.onsite_id ASC
+    </select>
+</mapper>

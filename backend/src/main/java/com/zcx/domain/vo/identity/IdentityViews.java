@@ -14,7 +14,27 @@ public final class IdentityViews {
                                  ResourceRef organizer,
                                  ResourceRef market,
                                  ResourceRef currentReviewerAssignment,
-                                 boolean scopeConfirmed) {
+                                 boolean scopeConfirmed,
+                                 String merchantRef,
+                                 boolean passwordChangeRequired) {
+        public CurrentContext(String accountRef,
+                              String role,
+                              ResourceRef organizer,
+                              ResourceRef market,
+                              ResourceRef currentReviewerAssignment,
+                              boolean scopeConfirmed,
+                              String merchantRef) {
+            this(accountRef, role, organizer, market, currentReviewerAssignment, scopeConfirmed, merchantRef, false);
+        }
+
+        public CurrentContext(String accountRef,
+                              String role,
+                              ResourceRef organizer,
+                              ResourceRef market,
+                              ResourceRef currentReviewerAssignment,
+                              boolean scopeConfirmed) {
+            this(accountRef, role, organizer, market, currentReviewerAssignment, scopeConfirmed, null, false);
+        }
     }
 
     public record AuthResponse(String accessToken,

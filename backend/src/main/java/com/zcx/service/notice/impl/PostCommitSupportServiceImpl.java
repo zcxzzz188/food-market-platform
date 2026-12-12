@@ -6,6 +6,7 @@ import com.zcx.service.notice.NoticeService;
 import com.zcx.service.notice.PostCommitSupportService;
 import com.zcx.service.audit.RequiredAuditService;
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -53,7 +54,7 @@ public class PostCommitSupportServiceImpl implements PostCommitSupportService {
             requiredAuditService.record(new AuditEvent(
                     externalRefGenerator.generate("evt"), "SYSTEM", null, null,
                     command.organizerId(), command.marketId(), "NOTICE_CREATED", "NOTIFICATION", null,
-                    "SUCCESS", null, null, null, null, null, null, null, LocalDateTime.now()));
+                    "SUCCESS", null, null, null, null, null, null, null, LocalDateTime.now(ZoneOffset.UTC)));
         } catch (RuntimeException exception) {
             LOGGER.warn("提交后通知创建失败，sourceEventKey={}", command.sourceEventKey());
             try {
@@ -61,7 +62,7 @@ public class PostCommitSupportServiceImpl implements PostCommitSupportService {
                         externalRefGenerator.generate("evt"), "SYSTEM", null, null,
                         command.organizerId(), command.marketId(), "NOTICE_DELIVERY_FAILED", "NOTIFICATION", null,
                         "FAILURE", "DEPENDENCY_UNAVAILABLE", "通知记录未能写入，未影响业务事实。", null, null,
-                        null, null, null, LocalDateTime.now()));
+                        null, null, null, LocalDateTime.now(ZoneOffset.UTC)));
             } catch (RuntimeException auditException) {
                 LOGGER.warn("通知失败审计也不可用，sourceEventKey={}", command.sourceEventKey());
             }

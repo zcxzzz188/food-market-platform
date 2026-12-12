@@ -12,14 +12,13 @@ public class CertificationReviewEntity {
     @TableId(value = "certification_review_id", type = IdType.AUTO)
     private Long id;
     private String reviewRef;
-    private Long subjectCertificationId;
-    private Long qualificationCertificationId;
+    private Long certificationId;
     private Long certificationVersion;
     private String conclusionCode;
     private String reasonSummary;
     private String correctionScope;
     private LocalDateTime rectificationDueAt;
-    private LocalDateTime rectificationClosedAt;
+
     private Long reviewerAccountId;
     private LocalDateTime createdAt;
     private Long version;

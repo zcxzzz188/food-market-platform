@@ -1,6 +1,8 @@
 <script setup>
+import PageControls from '../../components/PageControls.vue'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { listMembers, grantMember, revokeMember } from '../../api/organization.js'
+import { createOrganizerInvitation, listOrganizerInvitations } from '../../api/governance.js'
 import { navigate } from '../../router/index.js'
 import { authState } from '../../stores/auth.js'
 import { errorText, formatDate, localDateTime, neutralNotFound, toIso } from '../../shared/view.js'
@@ -8,7 +10,7 @@ import { errorText, formatDate, localDateTime, neutralNotFound, toIso } from '..
 const props = defineProps({ route: { type: Object, required: true } })
 const organizerRef = computed(() => props.route.organizerRef || authState.context?.organizer?.ref || '')
 const members = ref([])
-const page = ref({ nextAfter: null, size: 20 })
+const page = ref({ pageNum: 1, pageSize: 20, total: 0, pages: 0 })
 const loading = ref(false)
 const saving = ref(false)
 const error = ref(null)
@@ -17,20 +19,25 @@ const revokeTarget = ref(null)
 
 const grantForm = reactive({ accountRef: '', effectiveAt: localDateTime(), expiresAt: '' })
 const revokeForm = reactive({ expectedVersion: 0, reason: '' })
+const inviteForm = reactive({ targetLoginIdentifier: '', expiresInSeconds: 86400 })
+const invitations = ref([])
+const inviteLoading = ref(false)
+const inviteSaving = ref(false)
+const latestInviteCode = ref('')
 
 function resetMessages() {
   error.value = null
   success.value = ''
 }
 
-async function loadMembers(after = '') {
+async function loadMembers(pageNum = 1) {
   if (!organizerRef.value) return
   loading.value = true
   resetMessages()
   try {
-    const result = await listMembers(organizerRef.value, { after, size: 20 })
-    members.value = result?.data || []
-    page.value = result?.page || { nextAfter: null, size: members.value.length }
+    const result = await listMembers(organizerRef.value, { pageNum, pageSize: 20 })
+    members.value = result?.records || []
+    page.value = result
   } catch (caught) {
     error.value = caught
     members.value = []
@@ -88,8 +95,41 @@ function historyPath(memberRef) {
   return `/organizers/${encodeURIComponent(organizerRef.value)}/members/${encodeURIComponent(memberRef)}/history`
 }
 
-watch(organizerRef, () => loadMembers())
-onMounted(() => loadMembers())
+async function loadInvitations() {
+  if (!organizerRef.value) return
+  inviteLoading.value = true
+  try {
+    const result = await listOrganizerInvitations(organizerRef.value, { pageNum: 1, pageSize: 20 })
+    invitations.value = result?.records || []
+  } catch (caught) {
+    error.value = caught
+  } finally {
+    inviteLoading.value = false
+  }
+}
+
+async function submitInvitation() {
+  inviteSaving.value = true
+  resetMessages()
+  latestInviteCode.value = ''
+  try {
+    const result = await createOrganizerInvitation(organizerRef.value, {
+      targetLoginIdentifier: inviteForm.targetLoginIdentifier,
+      expiresInSeconds: Number(inviteForm.expiresInSeconds) || 86400,
+    })
+    latestInviteCode.value = result.data?.inviteCode || ''
+    success.value = '成员邀请已签发，请将一次性邀请码交由被邀请人确认加入。'
+    inviteForm.targetLoginIdentifier = ''
+    await loadInvitations()
+  } catch (caught) {
+    error.value = caught
+  } finally {
+    inviteSaving.value = false
+  }
+}
+
+watch(organizerRef, () => { loadMembers(); loadInvitations() })
+onMounted(() => { loadMembers(); loadInvitations() })
 </script>
 
 <template>
@@ -109,6 +149,53 @@ onMounted(() => loadMembers())
     {{ neutralNotFound(error) ? '目标不可访问。' : errorText(error) }}
   </div>
   <div v-if="success" class="success-banner" role="status">{{ success }}</div>
+
+  <section class="card">
+    <div class="card-header">
+      <div>
+        <h2>发起成员邀请（按登录标识发现）</h2>
+        <p>无需手填 36 位账户引用，按目标登录标识生成有时效的一次性邀请码，并在此跟踪邀请状态。</p>
+      </div>
+      <button class="button secondary small" type="button" :disabled="inviteLoading" @click="loadInvitations">
+        {{ inviteLoading ? '加载中…' : '刷新邀请状态' }}
+      </button>
+    </div>
+    <form class="form-grid" @submit.prevent="submitInvitation">
+      <div class="field">
+        <label for="invite-login">被邀请人登录标识</label>
+        <input id="invite-login" v-model.trim="inviteForm.targetLoginIdentifier" required maxlength="255" placeholder="例如 staff_demo" />
+      </div>
+      <div class="field">
+        <label for="invite-ttl">有效期（秒）</label>
+        <input id="invite-ttl" v-model.number="inviteForm.expiresInSeconds" type="number" min="1" max="604800" required />
+      </div>
+      <div class="form-actions wide">
+        <button class="button teal" type="submit" :disabled="inviteSaving || !organizerRef">
+          {{ inviteSaving ? '签发中…' : '签发成员邀请' }}
+        </button>
+      </div>
+    </form>
+    <div v-if="latestInviteCode" class="success-banner" style="margin-top: 12px" role="status">
+      一次性邀请码（仅本次显示，请及时复制）：<strong class="code-value">{{ latestInviteCode }}</strong>
+    </div>
+    <div v-if="!inviteLoading && !invitations.length" class="empty-state" style="margin-top: 12px">暂无已发出的成员邀请。</div>
+    <div v-else-if="invitations.length" class="table-wrap" style="margin-top: 12px">
+      <table class="data-table">
+        <thead><tr><th>邀请引用</th><th>目标登录标识</th><th>状态</th><th>过期时间</th><th>接受时间 / 成员引用</th></tr></thead>
+        <tbody>
+          <tr v-for="inv in invitations" :key="inv.invitationRef">
+            <td class="code-value">{{ inv.invitationRef }}</td>
+            <td><strong>{{ inv.targetLoginIdentifier }}</strong><small class="code-value">{{ inv.targetAccountRef }}</small></td>
+            <td><span class="badge" :class="{ danger: inv.status === 'EXPIRED' }">{{ inv.status }}</span></td>
+            <td>{{ formatDate(inv.expiresAt) }}</td>
+            <td>{{ inv.acceptedAt ? formatDate(inv.acceptedAt) : '—' }}<small class="code-value">{{ inv.memberRef || '' }}</small></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <div class="section-spacer"></div>
 
   <section class="card">
     <div class="card-header">
@@ -166,9 +253,7 @@ onMounted(() => loadMembers())
         </tbody>
       </table>
     </div>
-    <div v-if="page.nextAfter" class="form-actions" style="margin-top: 18px">
-      <button class="button secondary small" type="button" :disabled="loading" @click="loadMembers(page.nextAfter)">加载下一页</button>
-    </div>
+    <PageControls :page="page" :loading="loading" @change="loadMembers" />
   </section>
 
   <section v-if="revokeTarget" class="card">

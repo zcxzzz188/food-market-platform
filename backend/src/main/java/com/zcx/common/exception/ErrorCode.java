@@ -55,6 +55,20 @@ public enum ErrorCode {
     REGISTRATION_NOT_COMPLETED(422028, HttpStatus.UNPROCESSABLE_ENTITY, "商户注册尚未完成。"),
     FILE_PURPOSE_DENIED(422029, HttpStatus.UNPROCESSABLE_ENTITY, "当前业务用途不允许上传。"),
     FILE_VALIDATION_FAILED(422030, HttpStatus.UNPROCESSABLE_ENTITY, "文件对象完整性校验失败。"),
+    ADMISSION_NOT_ALLOWED(422031, HttpStatus.UNPROCESSABLE_ENTITY, "当前申请不满足该操作条件。"),
+    ADMISSION_RECHECK_REQUIRED(422032, HttpStatus.UNPROCESSABLE_ENTITY, "申请依据已变化，请按当前状态完成人工确认与重检。"),
+    VENDOR_SPECIAL_REQUIRED(422033, HttpStatus.UNPROCESSABLE_ENTITY, "食品摊贩专项确认尚未允许继续。"),
+    ADMISSION_MATERIAL_REQUIRED(422034, HttpStatus.UNPROCESSABLE_ENTITY, "缺少当前活动条件要求的申请材料或确认。"),
+    ONSITE_NOT_ALLOWED(422035, HttpStatus.UNPROCESSABLE_ENTITY, "当前现场事实不满足该操作条件。"),
+    ONSITE_RECHECK_REQUIRED(422036, HttpStatus.UNPROCESSABLE_ENTITY, "资格或参加决定已变化，暂停未执行后续并转人工处理。"),
+    RECTIFICATION_NOT_ALLOWED(422037, HttpStatus.UNPROCESSABLE_ENTITY, "当前整改事项不满足该操作条件。"),
+    ONSITE_DEADLINE_REQUIRED(422038, HttpStatus.UNPROCESSABLE_ENTITY, "整改期限须在主办方管理员明确设置的边界内。"),
+    CLOSEOUT_NOT_ALLOWED(422039, HttpStatus.UNPROCESSABLE_ENTITY, "事实结束后才可形成结束检查；取消或终止须存在待核对事实。"),
+    CLOSEOUT_UNRESOLVED(422040, HttpStatus.UNPROCESSABLE_ENTITY, "请按三类未解决异常选择正常完成或最小归档。"),
+    CLOSEOUT_FINAL(422041, HttpStatus.UNPROCESSABLE_ENTITY, "须先进行结束检查；已形成的完成或最小归档结果不可覆写。"),
+    PUBLICATION_CONFIRMATION_REQUIRED(422042, HttpStatus.UNPROCESSABLE_ENTITY, "公开须满足本场依据及当前阶段的显式确认。"),
+    INVITATION_ALREADY_USED(422043, HttpStatus.UNPROCESSABLE_ENTITY, "邀请已被使用，不能重复接受。"),
+    INVITATION_EXPIRED(422044, HttpStatus.UNPROCESSABLE_ENTITY, "邀请已过期，无法接受。"),
 
     INTERNAL_ERROR(500001, HttpStatus.INTERNAL_SERVER_ERROR, "系统暂不可用。"),
 
@@ -64,7 +78,9 @@ public enum ErrorCode {
     MATERIAL_ACCESS_AUDIT_UNAVAILABLE(503004, HttpStatus.SERVICE_UNAVAILABLE, "材料访问审计暂不可用。"),
     AI_UNAVAILABLE(503005, HttpStatus.SERVICE_UNAVAILABLE, "AI 辅助依赖暂不可用。"),
 
-    FILE_SCOPE_DENIED(403004, HttpStatus.FORBIDDEN, "文件不属于当前认证范围。" );
+    FILE_SCOPE_DENIED(403004, HttpStatus.FORBIDDEN, "文件不属于当前认证范围。"),
+    PASSWORD_CHANGE_REQUIRED(403005, HttpStatus.FORBIDDEN, "首次登录须先修改初始密码。"),
+    TOO_MANY_REQUESTS(429001, HttpStatus.TOO_MANY_REQUESTS, "登录尝试过于频繁，请稍后再试。");
 
     private final Integer code;
     private final HttpStatus httpStatus;

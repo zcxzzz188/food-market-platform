@@ -15,10 +15,15 @@ public interface OrganizerMemberMapper extends BaseMapper<OrganizerMember> {
     OrganizerMemberRecord selectByRefAndOrganizer(@Param("memberRef") String memberRef,
                                                    @Param("organizerId") Long organizerId);
 
+    OrganizerMemberRecord selectRecordForUpdate(@Param("memberRef") String memberRef,
+                                                @Param("organizerId") Long organizerId);
+
     List<OrganizerMemberRecord> selectCurrentByAccount(@Param("accountId") Long accountId,
                                                        @Param("now") LocalDateTime now);
 
     List<OrganizerMemberRecord> selectCurrentRowsByAccount(@Param("accountId") Long accountId);
+
+    List<OrganizerMemberRecord> selectCurrentRowsForUpdate(@Param("accountId") Long accountId);
 
     OrganizerMember selectCurrentEntityByOrganizerAndAccount(@Param("organizerId") Long organizerId,
                                                              @Param("accountId") Long accountId,

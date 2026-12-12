@@ -3,29 +3,96 @@
         PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.zcx.mapper.notice.NotificationMapper">
-    <select id="listMine" resultType="com.zcx.domain.query.notice.NotificationRecord">
-        SELECT n.notification_id AS id,
-               n.notification_ref,
-               n.notification_type_code,
-               n.title,
-               n.summary,
-               n.available_at,
-               n.read_at,
-               n.delivery_state_code,
-               n.organizer_id,
-               n.market_id,
-               fm.market_ref,
-               n.source_event_key
-        FROM notification n
-        LEFT JOIN food_market fm ON fm.market_id = n.market_id
-                                AND fm.organizer_id = n.organizer_id
-        WHERE n.recipient_account_id = #{accountId}
-          AND ((#{platformOnly} = TRUE AND n.organizer_id IS NULL AND n.market_id IS NULL)
-               OR (#{platformOnly} = FALSE AND (n.organizer_id IS NULL OR n.organizer_id = #{organizerId})))
-          AND (#{unread} IS NULL OR (#{unread} = TRUE AND n.read_at IS NULL)
-               OR (#{unread} = FALSE AND n.read_at IS NOT NULL))
+    <sql id="sourceReference">
+        CASE WHEN n.source_event_key LIKE 'ADMISSION:%' THEN SUBSTRING_INDEX(SUBSTRING_INDEX(n.source_event_key,':',2),':',-1)
+             WHEN n.source_event_key LIKE 'TODO:ADMISSION:%' THEN SUBSTRING_INDEX(SUBSTRING_INDEX(n.source_event_key,':',3),':',-1)
+             WHEN n.source_event_key REGEXP '^ONSITE:(BOOTH|BOOTH_ADJUST):[^:]+:v[0-9]+$'
+               OR n.source_event_key REGEXP '^ONSITE:(ENTRY|DUE):[^:]+:[0-9a-f]{12}$'
+               THEN SUBSTRING_INDEX(SUBSTRING_INDEX(n.source_event_key,':',3),':',-1)
+             WHEN n.source_event_key REGEXP '^ONSITE:[^:]+:(TODO|REVIEW):[0-9]+$'
+               THEN SUBSTRING_INDEX(SUBSTRING_INDEX(n.source_event_key,':',2),':',-1)
+             WHEN n.source_event_key REGEXP '^HOST:ONSITE:[^:]+:(ATTENDANCE:)?[0-9]+$'
+               THEN SUBSTRING_INDEX(SUBSTRING_INDEX(n.source_event_key,':',3),':',-1)
+        END
+    </sql>
+    <sql id="responsibilityJoins">
+        LEFT JOIN activity_application notice_admission
+          ON n.notification_type_code IN ('ACTIVITY_ADMISSION','TODO_REVIEW_REMINDER')
+          AND notice_admission.application_ref=(<include refid="com.zcx.mapper.notice.NotificationMapper.sourceReference"/>)
+        LEFT JOIN onsite_rectification notice_rectification
+          ON (n.notification_type_code LIKE 'ONSITE%' OR n.notification_type_code IN ('TODO_REVIEW_REMINDER','PRE_EVENT_ENTRY_REMINDER'))
+          AND notice_rectification.rectification_ref=(<include refid="com.zcx.mapper.notice.NotificationMapper.sourceReference"/>)
+        LEFT JOIN onsite_participation notice_site
+          ON (n.notification_type_code LIKE 'ONSITE%' OR n.notification_type_code IN ('TODO_REVIEW_REMINDER','PRE_EVENT_ENTRY_REMINDER'))
+          AND notice_site.onsite_ref=(<include refid="com.zcx.mapper.notice.NotificationMapper.sourceReference"/>)
+        LEFT JOIN onsite_participation notice_rectification_site ON notice_rectification_site.onsite_id=notice_rectification.onsite_id
+    </sql>
+    <sql id="responsibilityOrganizer">COALESCE(notice_admission.organizer_id,notice_site.organizer_id,notice_rectification_site.organizer_id,n.organizer_id)</sql>
+    <sql id="responsibilityMarket">COALESCE(notice_admission.market_id,notice_site.market_id,notice_rectification_site.market_id,n.market_id)</sql>
+    <sql id="followupAuthorizationScope">
+        CASE WHEN notice_admission.application_id IS NOT NULL THEN 'APPLICATION_REVIEW_ASSIST'
+             WHEN notice_site.onsite_id IS NOT NULL OR notice_rectification_site.onsite_id IS NOT NULL THEN 'ONSITE_OPERATION_ASSIST'
+        END
+    </sql>
+    <select id="responsibilityScope" resultType="com.zcx.domain.query.notice.NotificationResponsibilityScope">
+        SELECT <include refid="responsibilityOrganizer"/> AS organizer_id,
+               <include refid="responsibilityMarket"/> AS market_id,notice_merchant.account_id AS merchant_account_id
+        FROM (SELECT #{organizer} AS organizer_id,#{market} AS market_id,#{type} AS notification_type_code,#{source} AS source_event_key) n
+        <include refid="responsibilityJoins"/>
+        LEFT JOIN activity_application notice_application ON notice_application.application_id=COALESCE(
+          notice_admission.application_id,notice_site.application_id,notice_rectification_site.application_id)
+        LEFT JOIN merchant notice_merchant ON notice_merchant.merchant_id=notice_application.merchant_id
+    </select>
+    <select id="lockResponsibilityAccount" resultType="long">
+        SELECT account_id FROM user_account WHERE account_id=#{account} FOR SHARE
+    </select>
+    <select id="validResponsibilityOwner" resultType="boolean">
+        SELECT EXISTS (
+          SELECT 1 FROM user_account u JOIN account_role ar ON ar.account_id=u.account_id
+          JOIN business_role br ON br.role_id=ar.role_id
+          WHERE u.account_id=#{account} AND u.account_status_code='ACTIVE' AND br.is_effective=1
+            AND ar.effective_at &lt;=#{now} AND (ar.revoked_at IS NULL OR ar.revoked_at &gt;#{now})
+            AND (SELECT COUNT(*) FROM account_role active_role JOIN business_role active_code ON active_code.role_id=active_role.role_id
+                 WHERE active_role.account_id=u.account_id AND active_code.is_effective=1
+                   AND active_role.effective_at &lt;=#{now} AND (active_role.revoked_at IS NULL OR active_role.revoked_at &gt;#{now}))=1
+            AND ((br.role_code='FOOD_MERCHANT' AND (u.account_id=#{merchant} OR u.account_id=#{recipient}))
+              OR (br.role_code='PLATFORM_ADMIN' AND #{market} IS NULL)
+              OR (br.role_code='PLATFORM_CERT_REVIEWER' AND #{organizer} IS NULL AND #{market} IS NULL)
+              OR (br.role_code IN ('ORGANIZER_ADMIN','ORGANIZER_STAFF') AND EXISTS (
+                SELECT 1 FROM organizer_member om WHERE om.account_id=u.account_id AND om.organizer_id=#{organizer}
+                  AND om.is_current=1 AND om.revoked_at IS NULL AND om.effective_at &lt;=#{now}
+                  AND (om.expires_at IS NULL OR om.expires_at &gt;#{now})
+                  AND (br.role_code='ORGANIZER_ADMIN' OR #{market} IS NULL OR EXISTS (
+                    SELECT 1 FROM market_authorization ma WHERE ma.organizer_member_id=om.organizer_member_id
+                      AND ma.organizer_id=#{organizer} AND ma.market_id=#{market} AND ma.is_current=1
+                      AND ma.revoked_at IS NULL AND ma.effective_at &lt;=#{now}
+                      AND (ma.expires_at IS NULL OR ma.expires_at &gt;#{now})
+                      AND (#{scope} IS NULL OR ma.authorization_scope_code=#{scope}))))))
+        )
+    </select>
+    <select id="selectDelivery" resultType="com.zcx.domain.entity.notice.Notification">
+        SELECT notification_id AS id,notification_ref,recipient_account_id,organizer_id,market_id,source_event_key,
+               notification_type_code,owner_account_id,created_by_account_id,followup_status_code,version
+        FROM notification WHERE notification_ref=#{ref}
+        <if test="lock">FOR UPDATE</if>
+    </select>
+    <update id="updateDeliveryOwner">
+        UPDATE notification SET owner_account_id=#{owner},version=version+1,updated_at=#{now}
+        WHERE notification_id=#{id} AND version=#{version}
+    </update>
+    <update id="transferFollowup">
+        UPDATE notification SET owner_account_id=#{owner},version=version+1,updated_at=#{now}
+        WHERE notification_id=#{id} AND version=#{version} AND followup_status_code='PENDING'
+    </update>
+    <sql id="notificationVisibilityFilter">
           AND (
-              n.organizer_id IS NULL
+              #{platformRole} = TRUE
+              OR (#{organizerId} IS NULL AND n.organizer_id IS NULL AND n.market_id IS NULL)
+              OR (#{organizerId} IS NOT NULL AND (n.organizer_id IS NULL OR n.organizer_id = #{organizerId}))
+          )
+          AND (
+              #{platformRole} = TRUE
+              OR n.organizer_id IS NULL
               OR EXISTS (
                   SELECT 1
                   FROM organizer_member om
@@ -38,7 +105,24 @@
               )
           )
           AND (
-              n.market_id IS NULL
+              #{platformRole} = TRUE
+              OR n.market_id IS NULL
+              OR (
+                  #{organizerAdmin} = TRUE
+                  AND EXISTS (
+                      SELECT 1
+                      FROM food_market fm_own
+                      INNER JOIN organizer_member om
+                          ON om.organizer_id = fm_own.organizer_id
+                      WHERE fm_own.market_id = n.market_id
+                        AND om.organizer_id = #{organizerId}
+                        AND om.account_id = n.recipient_account_id
+                        AND om.is_current = TRUE
+                        AND om.effective_at &lt;= #{now}
+                        AND (om.expires_at IS NULL OR om.expires_at &gt; #{now})
+                        AND om.revoked_at IS NULL
+                  )
+              )
               OR EXISTS (
                   SELECT 1
                   FROM organizer_member om
@@ -71,6 +155,389 @@
                     AND om.revoked_at IS NULL
               )
           )
-        ORDER BY n.notification_id
+    </sql>
+
+    <sql id="notificationViewColumns">
+        n.notification_id AS id,
+        n.notification_ref,
+        n.notification_type_code,
+        n.title,
+        n.summary,
+        n.available_at,
+        n.read_at,
+        n.delivery_state_code,
+        n.reach_state_code,
+        n.sent_at,
+        n.delivered_at,
+        n.confirmed_at,
+        n.confirm_note,
+        n.action_path,
+        n.due_at,
+        n.organizer_id,
+        n.market_id,
+        fm.market_ref,
+        n.source_event_key,
+        n.owner_account_id,
+        u_owner.account_ref AS owner_account_ref,
+        u_rec.account_ref AS recipient_account_ref,
+        u_rec.login_identifier AS recipient_login_identifier,
+        n.followup_status_code,
+        n.followup_channel_code,
+        n.followup_note,
+        n.followup_at
+    </sql>
+
+    <sql id="notificationViewJoins">
+        FROM notification n
+        LEFT JOIN food_market fm ON fm.market_id = n.market_id
+                                AND fm.organizer_id = n.organizer_id
+        LEFT JOIN user_account u_rec ON u_rec.account_id = n.recipient_account_id
+        LEFT JOIN user_account u_owner ON u_owner.account_id = n.owner_account_id
+    </sql>
+
+    <sql id="followupScopeFilter">
+          AND (
+              (
+                  (n.owner_account_id = #{actorAccountId}
+                   OR (n.owner_account_id IS NULL AND n.created_by_account_id = #{actorAccountId}))
+                  AND n.source_event_key NOT LIKE 'ADMISSION:%'
+                  AND n.source_event_key NOT LIKE 'TODO:ADMISSION:%'
+                  AND n.source_event_key NOT LIKE 'ONSITE:%'
+                  AND n.source_event_key NOT LIKE 'HOST:ONSITE:%'
+              )
+              OR (
+                  #{organizerAdmin} = TRUE
+                  AND #{organizerId} IS NOT NULL
+                  AND (
+                      (<include refid="responsibilityOrganizer"/>) = #{organizerId}
+                      OR EXISTS (
+                          SELECT 1
+                          FROM organizer_member om_owner
+                          WHERE om_owner.organizer_id = #{organizerId}
+                            AND om_owner.account_id = n.owner_account_id
+                            AND om_owner.is_current = TRUE
+                            AND om_owner.effective_at &lt;= #{now}
+                            AND (om_owner.expires_at IS NULL OR om_owner.expires_at &gt; #{now})
+                            AND om_owner.revoked_at IS NULL
+                            AND (<include refid="responsibilityOrganizer"/>) IS NULL
+                      )
+                  )
+              )
+              OR (
+                  #{organizerId} IS NOT NULL
+                  AND (<include refid="responsibilityOrganizer"/>) = #{organizerId}
+                  AND (<include refid="responsibilityMarket"/>) IS NOT NULL
+                  AND (<include refid="followupAuthorizationScope"/>) IS NOT NULL
+                  AND (
+                      EXISTS (
+                          SELECT 1
+                          FROM organizer_member om
+                          INNER JOIN market_authorization ma
+                              ON ma.organizer_member_id = om.organizer_member_id
+                             AND ma.organizer_id = om.organizer_id
+                          WHERE om.account_id = #{actorAccountId}
+                            AND om.organizer_id = #{organizerId}
+                            AND ma.market_id = (<include refid="responsibilityMarket"/>)
+                            AND ma.authorization_scope_code = (<include refid="followupAuthorizationScope"/>)
+                            AND ma.is_current = TRUE
+                            AND ma.effective_at &lt;= #{now}
+                            AND (ma.expires_at IS NULL OR ma.expires_at &gt; #{now})
+                            AND ma.revoked_at IS NULL
+                            AND om.is_current = TRUE
+                            AND om.effective_at &lt;= #{now}
+                            AND (om.expires_at IS NULL OR om.expires_at &gt; #{now})
+                            AND om.revoked_at IS NULL
+                      )
+                      OR EXISTS (
+                          SELECT 1
+                          FROM activity_reviewer_assignment ar
+                          INNER JOIN organizer_member om
+                              ON om.organizer_member_id = ar.organizer_member_id
+                             AND om.organizer_id = ar.organizer_id
+                          WHERE om.account_id = #{actorAccountId}
+                            AND om.organizer_id = #{organizerId}
+                            AND ar.market_id = (<include refid="responsibilityMarket"/>)
+                            AND notice_admission.application_id IS NOT NULL
+                            AND ar.is_current = TRUE
+                            AND om.is_current = TRUE
+                            AND om.effective_at &lt;= #{now}
+                            AND (om.expires_at IS NULL OR om.expires_at &gt; #{now})
+                            AND om.revoked_at IS NULL
+                      )
+                  )
+              )
+              OR (
+                  #{platformReviewer} = TRUE
+                  AND n.organizer_id IS NULL
+                  AND n.market_id IS NULL
+                  AND n.notification_type_code = 'MERCHANT_CERTIFICATION'
+                  AND (
+                      n.recipient_account_id = #{actorAccountId}
+                      OR EXISTS (
+                          SELECT 1
+                          FROM todo_item td
+                          WHERE td.assignee_account_id = #{actorAccountId}
+                            AND td.source_event_key = n.source_event_key
+                            AND td.todo_state_code = 'PENDING'
+                      )
+                  )
+              )
+              OR (
+                  #{platformAdmin} = TRUE
+                  AND n.market_id IS NULL
+                  AND n.notification_type_code IN (
+                      'MERCHANT_CERTIFICATION',
+                      'CERTIFICATION_STATUS_CHANGED',
+                      'ORGANIZER_CREATED',
+                      'ORGANIZER_INVITATION_ACCEPTED'
+                  )
+                  AND (
+                      n.recipient_account_id = #{actorAccountId}
+                      OR EXISTS (
+                          SELECT 1
+                          FROM todo_item td
+                          WHERE td.assignee_account_id = #{actorAccountId}
+                            AND td.source_event_key = n.source_event_key
+                            AND td.todo_state_code = 'PENDING'
+                      )
+                  )
+              )
+          )
+    </sql>
+
+    <select id="listMine" resultType="com.zcx.domain.query.notice.NotificationRecord">
+        SELECT <include refid="notificationViewColumns"/>
+        <include refid="notificationViewJoins"/>
+        WHERE n.recipient_account_id = #{accountId}
+          AND (#{unread} IS NULL OR (#{unread} = TRUE AND n.read_at IS NULL)
+               OR (#{unread} = FALSE AND n.read_at IS NOT NULL))
+        <include refid="notificationVisibilityFilter"/>
+        ORDER BY n.notification_id DESC
+    </select>
+
+    <select id="listMineByReachState" resultType="com.zcx.domain.query.notice.NotificationRecord">
+        SELECT <include refid="notificationViewColumns"/>
+        <include refid="notificationViewJoins"/>
+        WHERE n.recipient_account_id = #{accountId}
+          AND (#{unread} IS NULL OR (#{unread} = TRUE AND n.read_at IS NULL)
+               OR (#{unread} = FALSE AND n.read_at IS NOT NULL))
+          AND (#{reachState} IS NULL OR n.reach_state_code = #{reachState})
+        <include refid="notificationVisibilityFilter"/>
+        ORDER BY n.notification_id DESC
+    </select>
+
+    <select id="selectByRefAndAccountForUpdate" resultType="com.zcx.domain.entity.notice.Notification">
+        SELECT n.notification_id AS id,
+               n.notification_ref,
+               n.recipient_account_id,
+               n.organizer_id,
+               n.market_id,
+               n.source_event_key,
+               n.notification_type_code,
+               n.title,
+               n.summary,
+               n.available_at,
+               n.read_at,
+               n.delivery_state_code,
+               n.reach_state_code,
+               n.sent_at,
+               n.delivered_at,
+               n.confirmed_at,
+               n.confirm_note,
+               n.action_path,
+               n.due_at,
+               n.owner_account_id,
+               n.followup_status_code,
+               n.followup_channel_code,
+               n.followup_note,
+               n.followup_by_account_id,
+               n.followup_at,
+               n.created_by_account_id,
+               n.created_at,
+               n.updated_at,
+               n.version
+        FROM notification n
+        WHERE n.notification_ref = #{notificationRef}
+          AND n.recipient_account_id = #{accountId}
+        <include refid="notificationVisibilityFilter"/>
+        LIMIT 1
+        FOR UPDATE
+    </select>
+
+    <select id="selectViewByRefAndAccount" resultType="com.zcx.domain.query.notice.NotificationRecord">
+        SELECT <include refid="notificationViewColumns"/>
+        <include refid="notificationViewJoins"/>
+        WHERE n.notification_ref = #{notificationRef}
+          AND n.recipient_account_id = #{accountId}
+        <include refid="notificationVisibilityFilter"/>
+        LIMIT 1
+    </select>
+
+    <update id="markRead">
+        UPDATE notification
+        SET read_at = COALESCE(read_at, #{readAt}),
+            reach_state_code = CASE
+                WHEN reach_state_code IN ('SENT', 'DELIVERED') THEN 'READ'
+                ELSE reach_state_code
+            END,
+            version = version + 1,
+            updated_at = #{updatedAt}
+        WHERE notification_id = #{id}
+          AND recipient_account_id = #{accountId}
+          AND version = #{expectedVersion}
+    </update>
+
+    <update id="markConfirmed">
+        UPDATE notification
+        SET read_at = COALESCE(read_at, #{confirmedAt}),
+            confirmed_at = COALESCE(confirmed_at, #{confirmedAt}),
+            confirm_note = COALESCE(#{confirmNote}, confirm_note),
+            reach_state_code = 'CONFIRMED',
+            version = version + 1,
+            updated_at = #{updatedAt}
+        WHERE notification_id = #{id}
+          AND recipient_account_id = #{accountId}
+          AND version = #{expectedVersion}
+    </update>
+
+    <update id="markFollowupPending">
+        UPDATE notification
+        SET followup_status_code = CASE
+                WHEN followup_status_code = 'NONE' THEN 'PENDING'
+                ELSE followup_status_code
+            END,
+            updated_at = #{updatedAt}
+        WHERE notification_id = #{id}
+    </update>
+
+    <select id="listFollowups" resultType="com.zcx.domain.query.notice.NotificationRecord">
+        SELECT <include refid="notificationViewColumns"/>
+        <include refid="notificationViewJoins"/>
+        <include refid="responsibilityJoins"/>
+        WHERE n.followup_status_code IN ('PENDING', 'RESOLVED')
+          AND (#{followupStatus} IS NULL OR n.followup_status_code = #{followupStatus})
+        <include refid="followupScopeFilter"/>
+        ORDER BY CASE WHEN n.followup_status_code = 'PENDING' THEN 0 ELSE 1 END, n.notification_id DESC
+    </select>
+
+    <select id="selectFollowupByRefForUpdate" resultType="com.zcx.domain.entity.notice.Notification">
+        SELECT n.notification_id AS id,
+               n.notification_ref,
+               n.recipient_account_id,
+               n.organizer_id,
+               n.market_id,
+               n.source_event_key,
+               n.notification_type_code,
+               n.title,
+               n.summary,
+               n.available_at,
+               n.read_at,
+               n.delivery_state_code,
+               n.reach_state_code,
+               n.sent_at,
+               n.delivered_at,
+               n.confirmed_at,
+               n.confirm_note,
+               n.action_path,
+               n.due_at,
+               n.owner_account_id,
+               n.followup_status_code,
+               n.followup_channel_code,
+               n.followup_note,
+               n.followup_by_account_id,
+               n.followup_at,
+               n.created_by_account_id,
+               n.created_at,
+               n.updated_at,
+               n.version
+        FROM notification n
+        <include refid="responsibilityJoins"/>
+        WHERE n.notification_ref = #{notificationRef}
+          AND n.followup_status_code IN ('PENDING', 'RESOLVED')
+        <include refid="followupScopeFilter"/>
+        LIMIT 1
+        FOR UPDATE OF n
+    </select>
+
+    <select id="selectFollowupViewByRef" resultType="com.zcx.domain.query.notice.NotificationRecord">
+        SELECT <include refid="notificationViewColumns"/>
+        <include refid="notificationViewJoins"/>
+        <include refid="responsibilityJoins"/>
+        WHERE n.notification_ref = #{notificationRef}
+          AND n.followup_status_code IN ('PENDING', 'RESOLVED')
+        <include refid="followupScopeFilter"/>
+        LIMIT 1
+    </select>
+
+    <!-- 重试结果须读取行锁后的最新事实，不能回到发送前的一致性读快照。 -->
+    <select id="selectFollowupViewForRetry" resultType="com.zcx.domain.query.notice.NotificationRecord">
+        SELECT <include refid="notificationViewColumns"/>
+        <include refid="notificationViewJoins"/>
+        <include refid="responsibilityJoins"/>
+        WHERE n.notification_ref = #{notificationRef}
+          AND n.followup_status_code IN ('PENDING', 'RESOLVED')
+        <include refid="followupScopeFilter"/>
+        LIMIT 1 FOR UPDATE OF n
+    </select>
+
+    <update id="resolveFollowup">
+        UPDATE notification
+        SET followup_status_code = 'RESOLVED',
+            followup_channel_code = #{channelCode},
+            followup_note = #{followupNote},
+            followup_by_account_id = #{followupByAccountId},
+            followup_at = #{followupAt},
+            version = version + 1,
+            updated_at = #{updatedAt}
+        WHERE notification_id = #{id}
+          AND version = #{expectedVersion}
+    </update>
+
+    <insert id="insertChannelDelivery" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO notification_channel_delivery (
+            delivery_ref, notification_id, channel_code, recipient_address, status_code,
+            attempt_count, provider_response, failure_code, failure_reason,
+            sent_at, delivered_at, created_at, updated_at
+        ) VALUES (
+            #{deliveryRef}, #{notificationId}, #{channelCode}, #{recipientAddress}, #{statusCode},
+            #{attemptCount}, #{providerResponse}, #{failureCode}, #{failureReason},
+            #{sentAt}, #{deliveredAt}, #{createdAt}, #{updatedAt}
+        )
+    </insert>
+
+    <update id="updateChannelDelivery">
+        UPDATE notification_channel_delivery
+        SET recipient_address = #{recipientAddress},
+            status_code = #{statusCode},
+            attempt_count = #{attemptCount},
+            provider_response = #{providerResponse},
+            failure_code = #{failureCode},
+            failure_reason = #{failureReason},
+            sent_at = #{sentAt},
+            delivered_at = #{deliveredAt},
+            updated_at = #{updatedAt}
+        WHERE channel_delivery_id = #{id}
+    </update>
+
+    <select id="selectChannelDelivery" resultType="com.zcx.domain.entity.notice.NotificationChannelDelivery">
+        SELECT channel_delivery_id AS id, delivery_ref, notification_id, channel_code,
+               recipient_address, status_code, attempt_count, provider_response,
+               failure_code, failure_reason, sent_at, delivered_at, created_at, updated_at
+        FROM notification_channel_delivery
+        WHERE notification_id = #{notificationId}
+          AND channel_code = #{channelCode}
+        LIMIT 1
+    </select>
+
+    <select id="selectChannelDeliveriesByNotificationIds" resultType="com.zcx.domain.entity.notice.NotificationChannelDelivery">
+        SELECT channel_delivery_id AS id, delivery_ref, notification_id, channel_code,
+               recipient_address, status_code, attempt_count, provider_response,
+               failure_code, failure_reason, sent_at, delivered_at, created_at, updated_at
+        FROM notification_channel_delivery
+        WHERE notification_id IN
+        <foreach collection="notificationIds" item="nid" open="(" separator="," close=")">
+            #{nid}
+        </foreach>
+        ORDER BY channel_delivery_id ASC
     </select>
 </mapper>

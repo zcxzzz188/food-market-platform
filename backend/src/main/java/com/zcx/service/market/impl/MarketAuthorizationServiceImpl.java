@@ -29,6 +29,7 @@ import com.zcx.service.ScopeGuard;
 import com.zcx.service.ServiceResult;
 import com.zcx.service.notice.TodoService;
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -40,6 +41,9 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @Lazy
 public class MarketAuthorizationServiceImpl implements MarketAuthorizationService {
+
+    @jakarta.annotation.Resource
+    private com.zcx.service.identity.RevocationCascadeService revocationCascade;
 
     private final ScopeGuard scopeGuard;
     private final MarketAuthorizationMapper marketAuthorizationMapper;
@@ -77,7 +81,9 @@ public class MarketAuthorizationServiceImpl implements MarketAuthorizationServic
                                                                 String marketRef,
                                                                 GrantAuthorizationRequest request,
                                                                 String idempotencyKey) {
+        revocationCascade.serializeAccessChanges();
         ScopeGuard.MarketScope scope = scopeGuard.requireMarketAdmin(principal, marketRef);
+        revocationCascade.lockMarketParents(scope.organizer().getId(),scope.market().getId());
         validateScope(request.authorizationScopeCode());
         String idemScope = "account:" + principal.accountId() + ":market:" + marketRef
                 + ":MARKET_AUTHORIZATION_GRANTED";
@@ -93,7 +99,7 @@ public class MarketAuthorizationServiceImpl implements MarketAuthorizationServic
             return new ServiceResult<>(toView(replay), true);
         }
 
-        OrganizerMemberRecord member = organizerMemberMapper.selectByRefAndOrganizer(
+        OrganizerMemberRecord member = revocationCascade.lockMember(
                 request.memberRef(), scope.organizer().getId());
         validateCurrentMember(member);
         validatePeriod(request.effectiveAt(), request.expiresAt(), member);
@@ -102,7 +108,7 @@ public class MarketAuthorizationServiceImpl implements MarketAuthorizationServic
             throw ApiExceptions.conflict("CONFLICT");
         }
 
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
         MarketAuthorization authorization = new MarketAuthorization();
         authorization.setAuthorizationRef(externalRefGenerator.generate("authz"));
         authorization.setOrganizerId(scope.organizer().getId());
@@ -161,12 +167,12 @@ public class MarketAuthorizationServiceImpl implements MarketAuthorizationServic
                                                                   String authorizationRef,
                                                                   RevokeRequest request,
                                                                   String idempotencyKey) {
+        revocationCascade.serializeAccessChanges();
         ScopeGuard.MarketScope scope = scopeGuard.requireMarketAdmin(principal, marketRef);
-        MarketAuthorization current = marketAuthorizationMapper.selectByRefAndMarketForUpdate(
-                authorizationRef, scope.market().getId(), scope.organizer().getId());
-        if (current == null) {
-            throw ApiExceptions.notFound();
-        }
+        var parents=revocationCascade.lockMarketParents(scope.organizer().getId(),scope.market().getId());
+        MarketAuthorizationRecord observed = marketAuthorizationMapper.selectByRefAndMarket(
+                authorizationRef,scope.market().getId(),scope.organizer().getId());
+        if (observed==null) { throw ApiExceptions.notFound(); }
         String idemScope = "account:" + principal.accountId() + ":market:" + marketRef
                 + ":MARKET_AUTHORIZATION_REVOKED:" + authorizationRef;
         IdempotencyGuard.Decision decision = idempotencyGuard.begin(idemScope, idempotencyKey,
@@ -180,19 +186,29 @@ public class MarketAuthorizationServiceImpl implements MarketAuthorizationServic
             }
             return new ServiceResult<>(toView(replay), true);
         }
+        revocationCascade.lockMember(observed.getMemberRef(),scope.organizer().getId());
+        MarketAuthorization current = marketAuthorizationMapper.selectByRefAndMarketForUpdate(
+                authorizationRef, scope.market().getId(), scope.organizer().getId());
+        if (current == null) {
+            throw ApiExceptions.notFound();
+        }
         if (!current.isCurrent()) {
             throw ApiExceptions.conflict("CONFLICT");
         }
         if (!request.expectedVersion().equals(current.getVersion())) {
             throw ApiExceptions.concurrencyConflict();
         }
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
         if (marketAuthorizationMapper.revoke(current.getId(), request.expectedVersion(), principal.accountId(),
                 now, request.reason(), now) != 1) {
             throw ApiExceptions.concurrencyConflict();
         }
         OrganizerMember member = organizerMemberMapper.selectByIdAndOrganizer(current.getOrganizerMemberId(),
                 scope.organizer().getId());
+        if (member != null) {
+            revocationCascade.authorizationRevoked(principal,member,current,
+                    RoleCodes.ORGANIZER_STAFF.equals(scopeGuard.resolveApprovedRole(member.getAccountId()).roleCode()),parents);
+        }
         String eventKey = externalRefGenerator.generate("evt");
         requiredAuditService.record(new AuditEvent(eventKey, "HUMAN", principal.accountId(),
                 RoleCodes.ORGANIZER_ADMIN, scope.organizer().getId(), scope.market().getId(),
@@ -219,7 +235,7 @@ public class MarketAuthorizationServiceImpl implements MarketAuthorizationServic
     }
 
     private void validateCurrentMember(OrganizerMemberRecord member) {
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
         if (member == null || !member.isCurrent() || member.getRevokedAt() != null
                 || member.getEffectiveAt().isAfter(now)
                 || (member.getExpiresAt() != null && !member.getExpiresAt().isAfter(now))) {

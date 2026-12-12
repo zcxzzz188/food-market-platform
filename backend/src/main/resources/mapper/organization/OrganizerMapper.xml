@@ -10,4 +10,39 @@
         WHERE organizer_ref = #{organizerRef}
         LIMIT 1
     </select>
+
+    <select id="selectPlatformAdminAccountId" resultType="long">
+        SELECT ar.account_id
+        FROM account_role ar
+        INNER JOIN business_role br ON br.role_id = ar.role_id
+        INNER JOIN user_account ua ON ua.account_id = ar.account_id
+        WHERE br.role_code = 'PLATFORM_ADMIN'
+          AND br.is_effective = TRUE
+          AND ua.account_status_code = 'ACTIVE'
+          AND ar.effective_at &lt;= #{now}
+          AND (ar.revoked_at IS NULL OR ar.revoked_at &gt; #{now})
+        ORDER BY ar.effective_at DESC, ar.account_role_id DESC
+        LIMIT 1
+    </select>
+
+    <select id="selectOrganizerAdminAccountId" resultType="long">
+        SELECT om.account_id
+        FROM organizer_member om
+        INNER JOIN user_account ua ON ua.account_id = om.account_id
+        INNER JOIN account_role ar ON ar.account_id = om.account_id
+        INNER JOIN business_role br ON br.role_id = ar.role_id
+        WHERE om.organizer_id = #{organizerId}
+          AND om.is_current = TRUE
+          AND om.effective_at &lt;= #{now}
+          AND (om.expires_at IS NULL OR om.expires_at &gt; #{now})
+          AND om.revoked_at IS NULL
+          AND ua.account_status_code = 'ACTIVE'
+          AND br.role_code = 'ORGANIZER_ADMIN'
+          AND br.is_effective = TRUE
+          AND ar.effective_at &lt;= #{now}
+          AND (ar.revoked_at IS NULL OR ar.revoked_at &gt; #{now})
+        ORDER BY CASE WHEN #{preferredAccountRef} IS NOT NULL AND ua.account_ref = #{preferredAccountRef} THEN 0 ELSE 1 END,
+                 om.organizer_member_id ASC
+        LIMIT 1
+    </select>
 </mapper>

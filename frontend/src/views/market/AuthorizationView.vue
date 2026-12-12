@@ -1,5 +1,6 @@
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
+import PageControls from '../../components/PageControls.vue'
 import { listMembers } from '../../api/organization.js'
 import { grantAuthorization, revokeAuthorization } from '../../api/market.js'
 import { navigate } from '../../router/index.js'
@@ -10,6 +11,7 @@ const props = defineProps({ route: { type: Object, required: true } })
 const marketRef = computed(() => props.route.marketRef || authState.context?.market?.ref || '')
 const organizerRef = computed(() => authState.context?.organizer?.ref || '')
 const memberOptions = ref([])
+const memberPage = ref({ pageNum: 1, pages: 0, total: 0 })
 const loadingMembers = ref(false)
 const saving = ref(false)
 const error = ref(null)
@@ -23,14 +25,16 @@ function resetMessages() {
   success.value = ''
 }
 
-async function loadMemberOptions() {
+async function loadMemberOptions(pageNum = 1) {
   if (!organizerRef.value) return
   loadingMembers.value = true
   try {
-    const result = await listMembers(organizerRef.value, { size: 100 })
-    memberOptions.value = result?.data || []
+    const result = await listMembers(organizerRef.value, { pageNum, pageSize: 100 })
+    memberOptions.value = result.records
+    memberPage.value = result
   } catch (caught) {
     error.value = caught
+    memberOptions.value = []
   } finally {
     loadingMembers.value = false
   }
@@ -92,6 +96,7 @@ onMounted(loadMemberOptions)
 
   <div v-if="error" class="error-banner" role="alert">{{ neutralNotFound(error) ? '目标不可访问。' : errorText(error) }}</div>
   <div v-if="success" class="success-banner" role="status">{{ success }}</div>
+  <PageControls v-if="memberPage.pages > 1" :page="memberPage" :loading="loadingMembers" @change="loadMemberOptions" />
 
   <section class="grid two">
     <article class="card">

@@ -5,6 +5,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import javax.sql.DataSource;
+import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -13,11 +14,22 @@ import org.springframework.test.context.ActiveProfiles;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 @SpringBootTest
-@ActiveProfiles("local")
-class MySqlConnectionIT {
+@ActiveProfiles("it")
+class MySqlConnectionIT extends com.zcx.support.IsolatedTestDatabaseGuard {
 
     @Autowired
     private DataSource dataSource;
+
+    @Autowired
+    private Flyway flyway;
+
+    @Test
+    void validatesReplayedMigrationsAndHasNoPendingVersion() {
+        assertEquals("29", flyway.info().current().getVersion().getVersion());
+        assertEquals(true, flyway.validateWithResult().validationSuccessful);
+        assertEquals(0, flyway.info().pending().length);
+        assertEquals(0, flyway.migrate().migrationsExecuted);
+    }
 
     @Test
     void connectsToMySqlAndAppliesSlice0Migrations() throws SQLException {

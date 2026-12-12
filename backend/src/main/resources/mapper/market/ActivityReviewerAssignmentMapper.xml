@@ -58,7 +58,7 @@
     <update id="endCurrent">
         UPDATE activity_reviewer_assignment
         SET is_current = FALSE,
-            ended_at = #{endedAt},
+            ended_at = GREATEST(#{endedAt},assigned_at),
             version = version + 1,
             updated_at = #{updatedAt}
         WHERE assignment_id = #{id}

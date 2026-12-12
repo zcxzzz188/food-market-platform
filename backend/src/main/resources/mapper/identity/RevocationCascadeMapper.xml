@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.zcx.mapper.identity.RevocationCascadeMapper">
+  <select id="serializeAccessChanges" resultType="long">
+    SELECT role_id FROM business_role WHERE role_code='PLATFORM_ADMIN' FOR UPDATE
+  </select>
+  <select id="accountOrganizations" resultType="long">
+    SELECT organizer_id FROM organizer_member WHERE account_id=#{account} AND is_current=1
+    UNION SELECT organizer_id FROM todo_item WHERE assignee_account_id=#{account} AND todo_state_code='PENDING' AND organizer_id IS NOT NULL
+    UNION SELECT <include refid="com.zcx.mapper.notice.NotificationMapper.responsibilityOrganizer"/> FROM notification n
+      <include refid="com.zcx.mapper.notice.NotificationMapper.responsibilityJoins"/>
+      WHERE n.followup_status_code='PENDING'
+      AND (<include refid="com.zcx.mapper.notice.NotificationMapper.responsibilityOrganizer"/>) IS NOT NULL
+      AND (n.owner_account_id=#{account} OR (n.owner_account_id IS NULL AND n.created_by_account_id=#{account}))
+  </select>
+  <select id="organizationMarkets" resultType="long">
+    SELECT market_id FROM food_market WHERE organizer_id=#{organizer} ORDER BY market_id
+  </select>
+  <select id="currentOrganizationMarkets" resultType="long">
+    SELECT market_id FROM food_market WHERE organizer_id=#{organizer} ORDER BY market_id FOR SHARE NOWAIT
+  </select>
+  <select id="lockMarket" resultType="long">SELECT market_id FROM food_market WHERE market_id=#{market} FOR SHARE</select>
+  <select id="lockOrganizer" resultType="long">SELECT organizer_id FROM organizer WHERE organizer_id=#{organizer} FOR SHARE</select>
+  <select id="membersForUpdate" resultType="com.zcx.domain.entity.organization.OrganizerMember">
+    SELECT organizer_member_id AS id,member_ref,organizer_id,account_id,is_current AS current,version
+    FROM organizer_member WHERE account_id=#{account} AND is_current=1 ORDER BY organizer_member_id FOR UPDATE
+  </select>
+  <select id="authorizationsForUpdate" resultType="com.zcx.domain.entity.market.MarketAuthorization">
+    SELECT market_authorization_id AS id,authorization_ref,organizer_id,market_id,organizer_member_id,
+           authorization_scope_code,is_current AS current,version
+    FROM market_authorization WHERE organizer_member_id=#{member} AND is_current=1
+    ORDER BY market_authorization_id FOR UPDATE
+  </select>
+  <select id="assignmentsForUpdate" resultType="com.zcx.domain.entity.market.ActivityReviewerAssignment">
+    SELECT assignment_id AS id,assignment_ref,organizer_id,market_id,organizer_member_id,is_current AS current,version
+    FROM activity_reviewer_assignment WHERE organizer_member_id=#{member} AND is_current=1
+    <if test="market != null">AND market_id=#{market}</if>
+    ORDER BY market_id,assignment_id FOR UPDATE
+  </select>
+  <select id="pendingForUpdate" resultType="com.zcx.domain.entity.notice.TodoItem">
+    SELECT todo_item_id AS id,todo_ref,assignee_account_id,organizer_id,market_id,source_event_key,
+           todo_type_code,todo_state_code,title,summary,due_at,version
+    FROM todo_item WHERE assignee_account_id=#{account} AND todo_state_code='PENDING'
+    <if test="organizer != null">AND organizer_id=#{organizer}</if>
+    <if test="market != null">AND market_id=#{market}</if>
+    <if test="scope == 'APPLICATION_REVIEW_ASSIST'">
+      AND (todo_type_code LIKE 'ADMISSION%' OR todo_type_code LIKE 'ACTIVITY_REVIEWER%' OR todo_type_code LIKE 'MARKET_AUTHORIZATION%')
+    </if>
+    <if test="scope == 'ONSITE_OPERATION_ASSIST'">
+      AND (todo_type_code LIKE 'ONSITE%' OR todo_type_code LIKE 'RECTIFICATION%' OR todo_type_code LIKE 'PRE_EVENT%')
+    </if>
+    ORDER BY todo_item_id FOR UPDATE
+  </select>
+  <select id="replacement" resultType="long">
+    SELECT u.account_id FROM user_account u
+    JOIN account_role ar ON ar.account_id=u.account_id JOIN business_role br ON br.role_id=ar.role_id
+    WHERE u.account_status_code='ACTIVE' AND u.account_id!=#{excluded} AND br.is_effective=1
+      AND ar.effective_at &lt;= #{now} AND (ar.revoked_at IS NULL OR ar.revoked_at &gt; #{now})
+      AND ((#{organizer} IS NOT NULL AND br.role_code='ORGANIZER_ADMIN' AND EXISTS (
+        SELECT 1 FROM organizer_member om WHERE om.account_id=u.account_id AND om.organizer_id=#{organizer}
+          AND om.is_current=1 AND om.revoked_at IS NULL AND om.effective_at &lt;= #{now}
+          AND (om.expires_at IS NULL OR om.expires_at &gt; #{now}))) OR (#{organizer} IS NULL AND br.role_code='PLATFORM_ADMIN'))
+    ORDER BY CASE WHEN br.role_code='ORGANIZER_ADMIN' THEN 0 ELSE 1 END,u.account_id LIMIT 1
+  </select>
+  <select id="followupsForUpdate" resultType="com.zcx.domain.entity.notice.Notification">
+    SELECT n.notification_id AS id,n.notification_ref,
+      <include refid="com.zcx.mapper.notice.NotificationMapper.responsibilityOrganizer"/> AS organizer_id,
+      <include refid="com.zcx.mapper.notice.NotificationMapper.responsibilityMarket"/> AS market_id,n.version
+    FROM notification n <include refid="com.zcx.mapper.notice.NotificationMapper.responsibilityJoins"/>
+    WHERE n.followup_status_code='PENDING'
+      AND (n.owner_account_id=#{account} OR (n.owner_account_id IS NULL AND n.created_by_account_id=#{account}))
+    <if test="organizer != null">AND (<include refid="com.zcx.mapper.notice.NotificationMapper.responsibilityOrganizer"/>)=#{organizer}</if>
+    <if test="market != null">AND (<include refid="com.zcx.mapper.notice.NotificationMapper.responsibilityMarket"/>)=#{market}</if>
+    <if test="scope == 'APPLICATION_REVIEW_ASSIST'">
+      AND (n.notification_type_code LIKE 'ADMISSION%' OR n.notification_type_code='ACTIVITY_ADMISSION'
+        OR (n.notification_type_code='TODO_REVIEW_REMINDER' AND n.source_event_key LIKE 'TODO:ADMISSION:%')
+        OR n.notification_type_code LIKE 'ACTIVITY_REVIEWER%' OR n.notification_type_code LIKE 'MARKET_AUTHORIZATION%')
+    </if>
+    <if test="scope == 'ONSITE_OPERATION_ASSIST'">
+      AND (n.notification_type_code LIKE 'ONSITE%' OR n.notification_type_code LIKE 'RECTIFICATION%' OR n.notification_type_code LIKE 'PRE_EVENT%'
+        OR (n.notification_type_code='TODO_REVIEW_REMINDER' AND n.source_event_key LIKE 'HOST:ONSITE:%'))
+    </if>
+    ORDER BY n.notification_id FOR UPDATE OF n
+  </select>
+</mapper>

@@ -180,6 +180,7 @@ public class OrganizerCertificationController {
             return ResponseEntity.ok()
                     .contentType(mediaType)
                     .contentLength(access.sizeBytes())
+                    .header("Cache-Control", "no-store")
                     .header("Content-Disposition", "attachment; filename=\"" + materialRef + "\"")
                     .body(new InputStreamResource(object.content()));
         } catch (ObjectStoreException | IllegalArgumentException exception) {

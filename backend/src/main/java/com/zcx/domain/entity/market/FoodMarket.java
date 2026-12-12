@@ -4,7 +4,7 @@ import com.baomidou.mybatisplus.annotation.TableId;
 import java.time.LocalDateTime;
 import lombok.Data;
 
-/** 活动租户范围锚点及 Slice 1 市集当前投影。 */
+/** 活动租户范围锚点及 市集当前投影。 */
 @Data
 public class FoodMarket {
 
@@ -24,7 +24,7 @@ public class FoodMarket {
     /** 受控初始化来源账户；系统初始化时可为空。 */
     private Long createdByAccountId;
 
-    /** 锚点元数据版本。 */
+    /** 市集乐观并发版本。 */
     private Long version;
 
     /** 创建时间。 */
@@ -33,51 +33,66 @@ public class FoodMarket {
     /** 最后更新时间。 */
     private LocalDateTime updatedAt;
 
-    /** Slice 1 市集名称；旧锚点字段保持独立。 */
-    private String slice1DisplayName;
+    /** 食品市集类别代码。 */
+    private String categoryCode;
 
-    /** Slice 1 食品市集类别代码。 */
-    private String slice1CategoryCode;
+    /** 地域代码。 */
+    private String regionCode;
 
-    /** Slice 1 地域代码。 */
-    private String slice1RegionCode;
-
-    /** Slice 1 场地摘要。 */
-    private String slice1VenueSummary;
+    /** 场地摘要。 */
+    private String venueSummary;
 
     /** 计划开始时间，不等同于事实开始。 */
-    private LocalDateTime slice1PlannedStartAt;
+    private LocalDateTime plannedStartAt;
 
     /** 计划结束时间，不等同于事实结束。 */
-    private LocalDateTime slice1PlannedEndAt;
+    private LocalDateTime plannedEndAt;
 
     /** 人工开始命令形成的事实时间。 */
-    private LocalDateTime slice1FactStartedAt;
+    private LocalDateTime factStartedAt;
 
     /** 人工事实结束命令形成的事实时间。 */
-    private LocalDateTime slice1FactEndedAt;
+    private LocalDateTime factEndedAt;
 
-    /** Slice 1 现实生命周期轴。 */
-    private String slice1LifecycleStatus;
+    /** 现实生命周期轴。 */
+    private String lifecycleStatus;
 
-    /** Slice 1 申请窗口轴。 */
-    private String slice1ApplicationStatus;
+    /** 申请窗口轴。 */
+    private String applicationStatus;
 
-    /** Slice 1 公开投影轴。 */
-    private String slice1PublicStatus;
+    /** 公开投影轴。 */
+    private String publicStatus;
 
     /** 是否为演示/非真实活动数据。 */
-    private Boolean slice1DemoDataFlag;
+    private Boolean demoDataFlag;
 
-    /** Slice 1 乐观并发版本。 */
-    private Long slice1MarketVersion;
+    /** P-03 招商：费用说明（仅告知，不涉支付结算）。 */
+    private String recruitmentFeeSummary;
 
-    /** Slice 1 创建者外部引用。 */
-    private String slice1CreatedByAccountRef;
+    /** P-03 招商：可经营条件说明。 */
+    private String recruitmentOperatingConditions;
 
-    /** Slice 1 业务创建时间。 */
-    private LocalDateTime slice1CreatedAt;
+    /** P-03 招商：计划报名开始时间。 */
+    private LocalDateTime recruitmentApplicationOpenAt;
 
-    /** Slice 1 业务更新时间。 */
-    private LocalDateTime slice1UpdatedAt;
+    /** P-03 招商：报名截止时间。 */
+    private LocalDateTime recruitmentApplicationDeadlineAt;
+
+    /** P-03 招商：预计何时有审核结果说明。 */
+    private String recruitmentResultExpectedSummary;
+
+    /** P-03 招商：摊位参考总数。 */
+    private Integer recruitmentTotalBoothSlots;
+
+    /** P-03 招商：品类参考配额 JSON。 */
+    private String recruitmentCategoryQuotasJson;
+
+    /** P-03 招商：允许商户类型 JSON。 */
+    private String recruitmentAllowedMerchantTypesJson;
+
+    /** P-03 招商：招募方式（PUBLIC_AND_INVITE / INVITE_ONLY）。 */
+    private String recruitmentMode;
+
+    /** P-03 招商：可分享定向报名邀请令牌。 */
+    private String recruitmentInviteToken;
 }

@@ -3,13 +3,14 @@
         PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.zcx.mapper.market.MarketPublicationHistoryMapper">
-    <insert id="insert">
-        INSERT INTO food_market_publication_history (
-            history_ref, market_ref, action_code, from_public_status, to_public_status,
-            reason_code, reason_text, actor_account_ref, occurred_at, audit_ref
-        ) VALUES (
-            #{historyRef}, #{marketRef}, #{actionCode}, #{fromPublicStatus}, #{toPublicStatus},
-            #{reasonCode}, #{reasonText}, #{actorAccountRef}, #{occurredAt}, #{auditRef}
-        )
+    <insert id="insert" useGeneratedKeys="true" keyProperty="id" keyColumn="history_id">
+        INSERT INTO food_market_publication_history (history_ref,market_id,action_code,from_public_status,to_public_status,reason_code,reason_text,actor_account_id,occurred_at,audit_log_id) VALUES (#{historyRef},(SELECT rp.market_id FROM food_market rp WHERE rp.market_ref=#{marketRef}),#{actionCode},#{fromPublicStatus},#{toPublicStatus},#{reasonCode},#{reasonText},(SELECT rp.account_id FROM user_account rp WHERE rp.account_ref=#{actorAccountRef}),#{occurredAt},(SELECT rp.audit_log_id FROM audit_log rp WHERE rp.audit_ref=#{auditRef}))
     </insert>
+    <select id="listByMarket" resultType="com.zcx.domain.entity.market.MarketPublicationHistory">
+        SELECT history_id AS id,history_ref, (SELECT rp.market_ref FROM food_market rp WHERE rp.market_id=food_market_publication_history.market_id) AS market_ref, action_code, from_public_status, to_public_status,
+               reason_code, reason_text, (SELECT rp.account_ref FROM user_account rp WHERE rp.account_id=food_market_publication_history.actor_account_id) AS actor_account_ref, occurred_at, (SELECT rp.audit_ref FROM audit_log rp WHERE rp.audit_log_id=food_market_publication_history.audit_log_id) AS audit_ref
+        FROM food_market_publication_history
+        WHERE food_market_publication_history.market_id=(SELECT rp.market_id FROM food_market rp WHERE rp.market_ref=#{marketRef})
+        ORDER BY occurred_at DESC, history_ref DESC
+    </select>
 </mapper>

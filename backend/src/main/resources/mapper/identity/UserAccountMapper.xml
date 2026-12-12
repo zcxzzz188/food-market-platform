@@ -3,9 +3,34 @@
         PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.zcx.mapper.identity.UserAccountMapper">
+    <select id="selectByAccountRefForShare" resultType="com.zcx.domain.entity.identity.UserAccount">
+        SELECT account_id AS id,account_ref,login_identifier,password_hash,account_status_code,
+               must_change_password,password_updated_at,created_at,updated_at
+        FROM user_account WHERE account_ref=#{accountRef} FOR SHARE
+    </select>
+    <select id="selectByAccountRefForUpdate" resultType="com.zcx.domain.entity.identity.UserAccount">
+        SELECT account_id AS id, account_ref, login_identifier, password_hash, account_status_code,
+               must_change_password, password_updated_at, created_at, updated_at
+        FROM user_account WHERE account_ref=#{accountRef} FOR UPDATE
+    </select>
+    <select id="selectByAccountRefForUpdateNowait" resultType="com.zcx.domain.entity.identity.UserAccount">
+        SELECT account_id AS id, account_ref, login_identifier, account_status_code
+        FROM user_account WHERE account_ref=#{accountRef} FOR UPDATE NOWAIT
+    </select>
+    <select id="selectByLoginIdentifierForUpdate" resultType="com.zcx.domain.entity.identity.UserAccount">
+        SELECT account_id AS id, account_ref, login_identifier, password_hash, account_status_code,
+               must_change_password, password_updated_at, created_at, updated_at
+        FROM user_account WHERE login_identifier=#{loginIdentifier} FOR UPDATE
+    </select>
+    <update id="disable">
+        UPDATE user_account SET account_status_code='DISABLED',updated_at=#{now}
+        WHERE account_id=#{id} AND account_status_code='ACTIVE'
+    </update>
     <select id="selectByLoginIdentifier" resultType="com.zcx.domain.entity.identity.UserAccount">
         SELECT account_id AS id, account_ref, login_identifier, password_hash,
-               account_status_code, created_at, updated_at
+               account_status_code, must_change_password, password_updated_at,
+               contact_email, email_notification_enabled,
+               created_at, updated_at
         FROM user_account
         WHERE login_identifier = #{loginIdentifier}
         LIMIT 1
@@ -13,9 +38,36 @@
 
     <select id="selectByAccountRef" resultType="com.zcx.domain.entity.identity.UserAccount">
         SELECT account_id AS id, account_ref, login_identifier, password_hash,
-               account_status_code, created_at, updated_at
+               account_status_code, must_change_password, password_updated_at,
+               contact_email, email_notification_enabled,
+               created_at, updated_at
         FROM user_account
         WHERE account_ref = #{accountRef}
         LIMIT 1
     </select>
+
+    <select id="selectContactById" resultType="com.zcx.domain.entity.identity.UserAccount">
+        SELECT account_id AS id, account_ref, login_identifier, account_status_code,
+               contact_email, email_notification_enabled, created_at, updated_at
+        FROM user_account
+        WHERE account_id = #{id}
+        LIMIT 1
+    </select>
+
+    <update id="updatePassword">
+        UPDATE user_account
+        SET password_hash = #{passwordHash},
+            must_change_password = #{mustChangePassword},
+            password_updated_at = #{passwordUpdatedAt},
+            updated_at = #{updatedAt}
+        WHERE account_id = #{id}
+    </update>
+
+    <update id="updateContactSettings">
+        UPDATE user_account
+        SET contact_email = #{contactEmail},
+            email_notification_enabled = #{emailNotificationEnabled},
+            updated_at = #{updatedAt}
+        WHERE account_id = #{id}
+    </update>
 </mapper>

@@ -4,8 +4,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.zcx.common.exception.BusinessException;
 import com.zcx.common.ref.RequestFingerprintService;
 import com.zcx.common.ref.Sha256;
-import com.zcx.domain.entity.audit.AuditLog;
-import com.zcx.mapper.audit.AuditLogMapper;
+import com.zcx.domain.entity.audit.IdempotencyRecord;
+import com.zcx.mapper.audit.IdempotencyRecordMapper;
 import com.zcx.service.impl.IdempotencyGuardImpl;
 import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
@@ -21,15 +21,20 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 class IdempotencyGuardTest {
+    @org.junit.jupiter.api.BeforeEach
+    void transaction() { org.springframework.transaction.support.TransactionSynchronizationManager.setActualTransactionActive(true); }
+    @org.junit.jupiter.api.AfterEach
+    void clearTransaction() { org.springframework.transaction.support.TransactionSynchronizationManager.clear(); }
+
 
     @Test
     void returnsNewDecisionThenReplaysSameFingerprint() {
-        AuditLogMapper mapper = mock(AuditLogMapper.class);
+        IdempotencyRecordMapper mapper = mock(IdempotencyRecordMapper.class);
         RequestFingerprintService fingerprints = fingerprints();
+        when(mapper.insertClaim(org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.any())).thenReturn(1);
         IdempotencyGuard guard = new IdempotencyGuardImpl(mapper, fingerprints);
         String rawRequest = "{\"kind\":\"DECIDE\",\"request\":{\"caseRef\":\"case_0123456789abcdef0123456789abcdef\"}}";
-        when(mapper.selectRecentIdempotency(org.mockito.ArgumentMatchers.eq("scope"),
-                org.mockito.ArgumentMatchers.eq(Sha256.hex("key")), org.mockito.ArgumentMatchers.any(LocalDateTime.class)))
+        when(mapper.find(org.mockito.ArgumentMatchers.eq("scope"), org.mockito.ArgumentMatchers.anyString()))
                 .thenReturn(null);
         IdempotencyGuard.Decision decision = guard.begin("scope", "key", rawRequest);
         assertFalse(decision.replayed());
@@ -42,13 +47,14 @@ class IdempotencyGuardTest {
 
     @Test
     void replaysWhenRawRequestProducesTheSameNormalizedFingerprint() {
-        AuditLogMapper mapper = mock(AuditLogMapper.class);
+        IdempotencyRecordMapper mapper = mock(IdempotencyRecordMapper.class);
         String rawRequest = "{\"kind\":\"DECIDE\",\"request\":{\"caseRef\":\"case_0123456789abcdef0123456789abcdef\"}}";
-        AuditLog previous = new AuditLog();
+        IdempotencyRecord previous = new IdempotencyRecord();
+        previous.setStatusCode("COMPLETED");
+        previous.setExpiresAt(LocalDateTime.now(java.time.ZoneOffset.UTC).plusDays(1));
         RequestFingerprintService fingerprints = fingerprints();
         previous.setRequestFingerprint(fingerprints.fingerprint(rawRequest));
-        when(mapper.selectRecentIdempotency(org.mockito.ArgumentMatchers.eq("scope"),
-                org.mockito.ArgumentMatchers.eq(Sha256.hex("key")), org.mockito.ArgumentMatchers.any(LocalDateTime.class)))
+        when(mapper.find(org.mockito.ArgumentMatchers.eq("scope"), org.mockito.ArgumentMatchers.anyString()))
                 .thenReturn(previous);
 
         IdempotencyGuard.Decision decision = new IdempotencyGuardImpl(mapper, fingerprints)
@@ -56,19 +62,43 @@ class IdempotencyGuardTest {
 
         assertTrue(decision.replayed());
         assertEquals(fingerprints.fingerprint(rawRequest), decision.requestFingerprint());
+        org.mockito.Mockito.verify(mapper, org.mockito.Mockito.never()).insertClaim(
+                org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.anyString(),
+                org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.any());
+        org.mockito.Mockito.verify(mapper, org.mockito.Mockito.never()).lock(
+                org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.anyString());
     }
 
     @Test
     void rejectsSameKeyWithDifferentRequestFingerprint() {
-        AuditLogMapper mapper = mock(AuditLogMapper.class);
-        AuditLog previous = new AuditLog();
+        IdempotencyRecordMapper mapper = mock(IdempotencyRecordMapper.class);
+        IdempotencyRecord previous = new IdempotencyRecord();
+        previous.setStatusCode("COMPLETED");
+        previous.setExpiresAt(LocalDateTime.now(java.time.ZoneOffset.UTC).plusDays(1));
         previous.setRequestFingerprint(Sha256.hex("old"));
-        when(mapper.selectRecentIdempotency(org.mockito.ArgumentMatchers.eq("scope"),
-                org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.any(LocalDateTime.class)))
+        when(mapper.find(org.mockito.ArgumentMatchers.eq("scope"), org.mockito.ArgumentMatchers.anyString()))
                 .thenReturn(previous);
         IdempotencyGuard guard = new IdempotencyGuardImpl(mapper, fingerprints());
         assertThrows(BusinessException.class,
                 () -> guard.begin("scope", "key", "new"));
+    }
+
+    @Test
+    void duplicateThatExpiresWhileWaitingReturnsConflictWithoutLockUpgrade() {
+        IdempotencyRecordMapper mapper = mock(IdempotencyRecordMapper.class);
+        IdempotencyRecord expired = new IdempotencyRecord();
+        expired.setStatusCode("COMPLETED");
+        expired.setExpiresAt(LocalDateTime.now(java.time.ZoneOffset.UTC).minusSeconds(1));
+        when(mapper.share(org.mockito.ArgumentMatchers.eq("scope"), org.mockito.ArgumentMatchers.anyString()))
+                .thenReturn(expired);
+        BusinessException failure = assertThrows(BusinessException.class,
+                () -> new IdempotencyGuardImpl(mapper, fingerprints()).begin("scope", "key", "request"));
+        assertEquals("CONCURRENCY_CONFLICT", failure.getErrorCode().name());
+        org.mockito.Mockito.verify(mapper, org.mockito.Mockito.never()).lock(
+                org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.anyString());
+        org.mockito.Mockito.verify(mapper, org.mockito.Mockito.never()).refresh(
+                org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.anyString(),
+                org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.any());
     }
 
     @Test

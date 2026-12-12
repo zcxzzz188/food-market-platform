@@ -3,23 +3,17 @@
         PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.zcx.mapper.organization.OrganizerCertificationHistoryMapper">
-    <insert id="insert">
-        INSERT INTO organizer_certification_history (
-            history_ref, organizer_ref, case_ref, from_effect_status, to_effect_status,
-            reason_code, reason_text, actor_account_ref, occurred_at, version, audit_ref
-        ) VALUES (
-            #{historyRef}, #{organizerRef}, #{caseRef}, #{fromEffectStatus}, #{toEffectStatus},
-            #{reasonCode}, #{reasonText}, #{actorAccountRef}, #{occurredAt}, #{version}, #{auditRef}
-        )
+    <insert id="insert" useGeneratedKeys="true" keyProperty="id" keyColumn="history_id">
+        INSERT INTO organizer_certification_history (history_ref,organizer_id,case_id,from_effect_status,to_effect_status,reason_code,reason_text,actor_account_id,occurred_at,version,audit_log_id) VALUES (#{historyRef},(SELECT rp.organizer_id FROM organizer rp WHERE rp.organizer_ref=#{organizerRef}),(SELECT rp.case_id FROM organizer_certification_case rp WHERE rp.case_ref=#{caseRef}),#{fromEffectStatus},#{toEffectStatus},#{reasonCode},#{reasonText},(SELECT rp.account_id FROM user_account rp WHERE rp.account_ref=#{actorAccountRef}),#{occurredAt},#{version},(SELECT rp.audit_log_id FROM audit_log rp WHERE rp.audit_ref=#{auditRef}))
     </insert>
 
     <select id="listByOrganizer" resultType="com.zcx.domain.entity.organization.OrganizerCertificationHistory">
-        SELECT h.history_ref, h.organizer_ref, h.case_ref, h.from_effect_status, h.to_effect_status,
-               h.reason_code, h.reason_text, h.actor_account_ref, h.occurred_at, h.version, h.audit_ref,
+        SELECT h.history_id AS id,h.history_ref, (SELECT rp.organizer_ref FROM organizer rp WHERE rp.organizer_id=h.organizer_id) AS organizer_ref, (SELECT rp.case_ref FROM organizer_certification_case rp WHERE rp.case_id=h.case_id) AS case_ref, h.from_effect_status, h.to_effect_status,
+               h.reason_code, h.reason_text, (SELECT rp.account_ref FROM user_account rp WHERE rp.account_id=h.actor_account_id) AS actor_account_ref, h.occurred_at, h.version, (SELECT rp.audit_ref FROM audit_log rp WHERE rp.audit_log_id=h.audit_log_id) AS audit_ref,
                a.audit_log_id AS audit_id
         FROM organizer_certification_history h
-        INNER JOIN audit_log a ON a.audit_ref = h.audit_ref
-        WHERE h.organizer_ref = #{organizerRef}
+        INNER JOIN audit_log a ON a.audit_ref = (SELECT rp.audit_ref FROM audit_log rp WHERE rp.audit_log_id=h.audit_log_id)
+        WHERE h.organizer_id=(SELECT rp.organizer_id FROM organizer rp WHERE rp.organizer_ref=#{organizerRef})
         ORDER BY a.audit_log_id, h.history_ref
     </select>
 </mapper>

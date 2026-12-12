@@ -1,4 +1,5 @@
 <script setup>
+import PageControls from '../../components/PageControls.vue'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { getAuthorizationHistory, getMemberHistory, getReviewerHistory } from '../../api/audit.js'
 import { navigate } from '../../router/index.js'
@@ -6,7 +7,7 @@ import { errorText, formatDate, neutralNotFound, toIso } from '../../shared/view
 
 const props = defineProps({ route: { type: Object, required: true } })
 const entries = ref([])
-const page = ref({ nextAfter: null })
+const page = ref({ pageNum: 1, pageSize: 20, total: 0, pages: 0 })
 const loading = ref(false)
 const error = ref(null)
 const filters = reactive({ from: '', to: '', action: '' })
@@ -14,11 +15,11 @@ const filters = reactive({ from: '', to: '', action: '' })
 const title = computed(() => ({ member: '成员资源历史', authorization: '活动授权历史', reviewer: '责任指定历史' }[props.route.resourceType] || '资源历史'))
 const scopeLabel = computed(() => props.route.organizerRef || props.route.marketRef || '—')
 
-async function load(after = '') {
+async function load(pageNum = 1) {
   loading.value = true
   error.value = null
   try {
-    const query = { ...filters, from: toIso(filters.from), to: toIso(filters.to), after, size: 20 }
+    const query = { ...filters, from: toIso(filters.from), to: toIso(filters.to), pageNum, pageSize: 20 }
     let result
     if (props.route.resourceType === 'member') {
       result = await getMemberHistory(props.route.organizerRef, props.route.resourceRef, query)
@@ -27,8 +28,8 @@ async function load(after = '') {
     } else {
       result = await getReviewerHistory(props.route.marketRef, props.route.resourceRef, query)
     }
-    entries.value = result?.data || []
-    page.value = result?.page || { nextAfter: null }
+    entries.value = result?.records || []
+    page.value = result
   } catch (caught) {
     error.value = caught
     entries.value = []
@@ -87,6 +88,6 @@ onMounted(() => load())
         </tbody>
       </table>
     </div>
-    <div v-if="page.nextAfter" class="form-actions" style="margin-top: 18px"><button class="button secondary small" type="button" :disabled="loading" @click="load(page.nextAfter)">加载下一页</button></div>
+    <PageControls :page="page" :loading="loading" @change="load" />
   </section>
 </template>

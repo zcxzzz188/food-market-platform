@@ -1,0 +1,2836 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "food-market Slice 3 Activity Admission",
+    "version": "1.0.0",
+    "description": "只承载活动准入；保留市集三轴。数据命令使用实际expectedVersion与Idempotency-Key；UTC时间。现有文件上传意图新增ACTIVITY_ADMISSION_MATERIAL用途，沿用/files/upload-intents与/files/{fileRef}/complete；活动附件须本人新上传且未绑定任何认证或其他活动，健康证明仅收条件触发的最小摘要。"
+  },
+  "servers": [
+    {
+      "url": "/api/v1"
+    }
+  ],
+  "security": [
+    {
+      "bearerAuth": []
+    }
+  ],
+  "paths": {
+    "/markets/{marketRef}/applications": {
+      "post": {
+        "summary": "商户创建独立草稿；须活动开放，文件失败保留已创建草稿",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "marketRef",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^mkt_[0-9a-f]{32}$"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "成功；创建草稿不等于正式提交。",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Idempotency-Replayed": {
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "参数或分页不合法",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未认证",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "无权执行（平台角色不能代作活动结论）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "跨范围或不存在，中性返回",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "409001 版本冲突 / 409002 幂等键冲突",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "422031 状态门禁 / 422032 需人工重检 / 422033 专项尚未允许 / 422034 缺材料；检查点产生的暂停事实与人工待办保留",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "必要审计、待办或其他依赖不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "summary": "当前租户有活动复核权限人员分页查询；不含商户未提交草稿",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "marketRef",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^mkt_[0-9a-f]{32}$"
+            }
+          },
+          {
+            "in": "query",
+            "name": "pageNum",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            }
+          },
+          {
+            "in": "query",
+            "name": "pageSize",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 10
+            }
+          },
+          {
+            "in": "query",
+            "name": "statusCode",
+            "schema": {
+              "type": "string",
+              "maxLength": 48
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationListResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "参数或分页不合法",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未认证",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "无权执行（平台角色不能代作活动结论）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "跨范围或不存在，中性返回",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "409001 版本冲突 / 409002 幂等键冲突",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "422031 状态门禁 / 422032 需人工重检 / 422033 专项尚未允许 / 422034 缺材料；检查点产生的暂停事实与人工待办保留",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "必要审计、待办或其他依赖不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/activity-applications": {
+      "get": {
+        "summary": "商户本人分页查询自己的申请",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "pageNum",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            }
+          },
+          {
+            "in": "query",
+            "name": "pageSize",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 10
+            }
+          },
+          {
+            "in": "query",
+            "name": "statusCode",
+            "schema": {
+              "type": "string",
+              "maxLength": 48
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationListResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "参数或分页不合法",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未认证",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "无权执行（平台角色不能代作活动结论）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "跨范围或不存在，中性返回",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "409001 版本冲突 / 409002 幂等键冲突",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "422031 状态门禁 / 422032 需人工重检 / 422033 专项尚未允许 / 422034 缺材料；检查点产生的暂停事实与人工待办保留",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "必要审计、待办或其他依赖不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/activity-applications/{ref}": {
+      "get": {
+        "summary": "商户本人或获授权活动人员读取活动侧事实；游客、平台角色不可读",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ref",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^app_[0-9a-f]{32}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "参数或分页不合法",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未认证",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "无权执行（平台角色不能代作活动结论）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "跨范围或不存在，中性返回",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "409001 版本冲突 / 409002 幂等键冲突",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "422031 状态门禁 / 422032 需人工重检 / 422033 专项尚未允许 / 422034 缺材料；检查点产生的暂停事实与人工待办保留",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "必要审计、待办或其他依赖不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/activity-applications/{ref}/history": {
+      "get": {
+        "summary": "同一范围下分页读取不可覆盖状态历史",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ref",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^app_[0-9a-f]{32}$"
+            }
+          },
+          {
+            "in": "query",
+            "name": "pageNum",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            }
+          },
+          {
+            "in": "query",
+            "name": "pageSize",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 10
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HistoryListResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "参数或分页不合法",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未认证",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "无权执行（平台角色不能代作活动结论）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "跨范围或不存在，中性返回",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "409001 版本冲突 / 409002 幂等键冲突",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "422031 状态门禁 / 422032 需人工重检 / 422033 专项尚未允许 / 422034 缺材料；检查点产生的暂停事实与人工待办保留",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "必要审计、待办或其他依赖不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/activity-applications/{ref}/submissions": {
+      "post": {
+        "summary": "商户本人正式提交；双认证实时检查，服务端新建本场最小摘要快照",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ref",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^app_[0-9a-f]{32}$"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "成功",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Idempotency-Replayed": {
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "参数或分页不合法",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未认证",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "无权执行（平台角色不能代作活动结论）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "跨范围或不存在，中性返回",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "409001 版本冲突 / 409002 幂等键冲突",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "422031 状态门禁 / 422032 需人工重检 / 422033 专项尚未允许 / 422034 缺材料；检查点产生的暂停事实与人工待办保留",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "必要审计、待办或其他依赖不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Submission"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/activity-applications/{ref}/material-updates": {
+      "post": {
+        "summary": "本人追加材料版本；仅引用依据变化触发人工重检，决定后申请仍为DECIDED",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ref",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^app_[0-9a-f]{32}$"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "成功",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Idempotency-Replayed": {
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "参数或分页不合法",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未认证",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "无权执行（平台角色不能代作活动结论）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "跨范围或不存在，中性返回",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "409001 版本冲突 / 409002 幂等键冲突",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "422031 状态门禁 / 422032 需人工重检 / 422033 专项尚未允许 / 422034 缺材料；检查点产生的暂停事实与人工待办保留",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "必要审计、待办或其他依赖不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Submission"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/activity-applications/{ref}/eligibility-checks": {
+      "post": {
+        "summary": "重新核对认证与失效历史；新分配人工待办，不自动恢复",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ref",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^app_[0-9a-f]{32}$"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Idempotency-Replayed": {
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "参数或分页不合法",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未认证",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "无权执行（平台角色不能代作活动结论）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "跨范围或不存在，中性返回",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "409001 版本冲突 / 409002 幂等键冲突",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "422031 状态门禁 / 422032 需人工重检 / 422033 专项尚未允许 / 422034 缺材料；检查点产生的暂停事实与人工待办保留",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "必要审计、待办或其他依赖不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Command"
+              }
+            }
+          }
+        },
+        "description": "显式刷新当前效力及失效历史；有效时追加本申请最小摘要检查记录，供当前责任人阅读后复核。GET保留最近检查点的历史事实；新结论命令遇到新检测到的依据变化会先保存暂停/重审状态并返回422032，须刷新实际version后处理，不能自动沿用旧复核。"
+      }
+    },
+    "/activity-applications/{ref}/continuation-confirmations": {
+      "post": {
+        "summary": "决定前商户认证恢复后由本人明确确认继续",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ref",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^app_[0-9a-f]{32}$"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Idempotency-Replayed": {
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "参数或分页不合法",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未认证",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "无权执行（平台角色不能代作活动结论）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "跨范围或不存在，中性返回",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "409001 版本冲突 / 409002 幂等键冲突",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "422031 状态门禁 / 422032 需人工重检 / 422033 专项尚未允许 / 422034 缺材料；检查点产生的暂停事实与人工待办保留",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "必要审计、待办或其他依赖不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Command"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/activity-applications/{ref}/withdrawals": {
+      "post": {
+        "summary": "本人决定前撤回；不删除原申请、快照或专项记录",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ref",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^app_[0-9a-f]{32}$"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Idempotency-Replayed": {
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "参数或分页不合法",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未认证",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "无权执行（平台角色不能代作活动结论）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "跨范围或不存在，中性返回",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "409001 版本冲突 / 409002 幂等键冲突",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "422031 状态门禁 / 422032 需人工重检 / 422033 专项尚未允许 / 422034 缺材料；检查点产生的暂停事实与人工待办保留",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "必要审计、待办或其他依赖不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Command"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/activity-applications/{ref}/reviews": {
+      "post": {
+        "summary": "仅当场当前审核责任人复核；摊贩逐项人工核对，不明确必须专项",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ref",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^app_[0-9a-f]{32}$"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Idempotency-Replayed": {
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "参数或分页不合法",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未认证",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "无权执行（平台角色不能代作活动结论）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "跨范围或不存在，中性返回",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "409001 版本冲突 / 409002 幂等键冲突",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "422031 状态门禁 / 422032 需人工重检 / 422033 专项尚未允许 / 422034 缺材料；检查点产生的暂停事实与人工待办保留",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "必要审计、待办或其他依赖不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Review"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/activity-applications/{ref}/correction-requests": {
+      "post": {
+        "summary": "仅当前责任人请求补正并明确范围及期限，不自动拒绝",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ref",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^app_[0-9a-f]{32}$"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "成功",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Idempotency-Replayed": {
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "参数或分页不合法",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未认证",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "无权执行（平台角色不能代作活动结论）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "跨范围或不存在，中性返回",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "409001 版本冲突 / 409002 幂等键冲突",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "422031 状态门禁 / 422032 需人工重检 / 422033 专项尚未允许 / 422034 缺材料；检查点产生的暂停事实与人工待办保留",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "必要审计、待办或其他依赖不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Correction"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/activity-applications/{ref}/special-confirmations": {
+      "post": {
+        "summary": "仅当前责任人对已触发的浙江摊贩专项追加结论；只在本活动生效",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ref",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^app_[0-9a-f]{32}$"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Idempotency-Replayed": {
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "参数或分页不合法",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未认证",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "无权执行（平台角色不能代作活动结论）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "跨范围或不存在，中性返回",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "409001 版本冲突 / 409002 幂等键冲突",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "422031 状态门禁 / 422032 需人工重检 / 422033 专项尚未允许 / 422034 缺材料；检查点产生的暂停事实与人工待办保留",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "必要审计、待办或其他依赖不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Special"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/activity-applications/{ref}/decisions": {
+      "post": {
+        "summary": "仅当前责任人形成决定；再检双认证，允许参加须专项门禁通过；新决定接续旧决定",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ref",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^app_[0-9a-f]{32}$"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Idempotency-Replayed": {
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "参数或分页不合法",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未认证",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "无权执行（平台角色不能代作活动结论）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "跨范围或不存在，中性返回",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "409001 版本冲突 / 409002 幂等键冲突",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "422031 状态门禁 / 422032 需人工重检 / 422033 专项尚未允许 / 422034 缺材料；检查点产生的暂停事实与人工待办保留",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "必要审计、待办或其他依赖不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Decision"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/activity-applications/{ref}/reassessment-requests": {
+      "post": {
+        "summary": "当前责任人记录实质变化及受影响范围；保留原决定，暂停依据依赖",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ref",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^app_[0-9a-f]{32}$"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "成功",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Idempotency-Replayed": {
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "参数或分页不合法",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未认证",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "无权执行（平台角色不能代作活动结论）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "跨范围或不存在，中性返回",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "409001 版本冲突 / 409002 幂等键冲突",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "422031 状态门禁 / 422032 需人工重检 / 422033 专项尚未允许 / 422034 缺材料；检查点产生的暂停事实与人工待办保留",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "必要审计、待办或其他依赖不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Command"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/activity-applications/{ref}/materials/{materialRef}/files/{fileRef}": {
+      "get": {
+        "summary": "授权并记录审计后读取本申请活动材料原件；禁止引用平台认证原件或其他活动文件",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ref",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^app_[0-9a-f]{32}$"
+            }
+          },
+          {
+            "in": "path",
+            "name": "materialRef",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^mat_[0-9a-f]{32}$"
+            }
+          },
+          {
+            "in": "path",
+            "name": "fileRef",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^obj_[0-9a-f]{32}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "私有活动文件，Cache-Control:no-store",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "文件不属于本申请或不可访问"
+          },
+          "503": {
+            "description": "审计或对象读取不可用"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      }
+    },
+    "schemas": {
+      "Command": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "expectedVersion",
+          "reasonSummary"
+        ],
+        "properties": {
+          "expectedVersion": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "reasonSummary": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000
+          }
+        }
+      },
+      "Material": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "materialCode",
+          "summary",
+          "fileRefs"
+        ],
+        "properties": {
+          "materialCode": {
+            "type": "string",
+            "pattern": "^MAT-ACT-(00[4-9]|010)$"
+          },
+          "summary": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          },
+          "fileRefs": {
+            "type": "array",
+            "maxItems": 10,
+            "items": {
+              "type": "string",
+              "pattern": "^obj_[0-9a-f]{32}$"
+            }
+          }
+        }
+      },
+      "PublicationConsentRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "consentGranted"
+        ],
+        "properties": {
+          "consentGranted": {
+            "type": "boolean"
+          },
+          "allowMerchantName": {
+            "type": "boolean",
+            "nullable": true
+          },
+          "allowBoothName": {
+            "type": "boolean",
+            "nullable": true
+          },
+          "merchantDisplayName": {
+            "type": "string",
+            "maxLength": 200,
+            "nullable": true
+          },
+          "scopeAcknowledged": {
+            "type": "boolean",
+            "nullable": true
+          }
+        }
+      },
+      "PublicationConsentView": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "consentGranted": {
+            "type": "boolean"
+          },
+          "allowMerchantName": {
+            "type": "boolean"
+          },
+          "allowBoothName": {
+            "type": "boolean"
+          },
+          "authorizedMerchantDisplayName": {
+            "type": "string",
+            "nullable": true
+          },
+          "purposeSummary": {
+            "type": "string",
+            "nullable": true
+          },
+          "activePeriodScopeSummary": {
+            "type": "string",
+            "nullable": true
+          },
+          "postEventScopeSummary": {
+            "type": "string",
+            "nullable": true
+          },
+          "consentedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "withdrawnAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "withdrawReason": {
+            "type": "string",
+            "nullable": true
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "Submission": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "expectedVersion",
+          "projectsSummary",
+          "conditionsAccepted",
+          "policyVersion",
+          "materials"
+        ],
+        "properties": {
+          "expectedVersion": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "projectsSummary": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          },
+          "conditionsAccepted": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          },
+          "policyVersion": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "materials": {
+            "type": "array",
+            "maxItems": 7,
+            "items": {
+              "$ref": "#/components/schemas/Material"
+            }
+          },
+          "publicationConsent": {
+            "$ref": "#/components/schemas/PublicationConsentRequest",
+            "nullable": true
+          }
+        }
+      },
+      "Review": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "expectedVersion",
+          "locationMatch",
+          "timeMatch",
+          "projectsMatch",
+          "affectedScope",
+          "reasonSummary",
+          "reliedMaterialCodes"
+        ],
+        "properties": {
+          "expectedVersion": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "locationMatch": {
+            "type": "string",
+            "enum": [
+              "MATCH",
+              "MISMATCH",
+              "UNCLEAR"
+            ]
+          },
+          "timeMatch": {
+            "type": "string",
+            "enum": [
+              "MATCH",
+              "MISMATCH",
+              "UNCLEAR"
+            ]
+          },
+          "projectsMatch": {
+            "type": "string",
+            "enum": [
+              "MATCH",
+              "MISMATCH",
+              "UNCLEAR"
+            ]
+          },
+          "affectedScope": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000
+          },
+          "reasonSummary": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000
+          },
+          "reliedMaterialCodes": {
+            "type": "array",
+            "maxItems": 10,
+            "items": {
+              "type": "string",
+              "pattern": "^MAT-ACT-(00[1-9]|010)$"
+            }
+          },
+          "reusableSpecialRef": {
+            "type": "string",
+            "nullable": true,
+            "pattern": "^spc_[0-9a-f]{32}$",
+            "description": "可选；当前责任人明确确认同一申请已完成且仍适用的专项，原活动条件及引用材料须保持一致。不能跨活动沿用。引用记入本次复核范围，原结论不覆盖。"
+          }
+        }
+      },
+      "Correction": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "expectedVersion",
+          "affectedScope",
+          "reasonSummary",
+          "dueAt"
+        ],
+        "properties": {
+          "expectedVersion": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "affectedScope": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000
+          },
+          "reasonSummary": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000
+          },
+          "dueAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "UTC LocalDateTime，不带时区；责任人明确设置，不晚于计划结束节点。"
+          }
+        }
+      },
+      "Special": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "expectedVersion",
+          "conclusionCode",
+          "basisSummary"
+        ],
+        "properties": {
+          "expectedVersion": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "conclusionCode": {
+            "type": "string",
+            "enum": [
+              "ALLOW_CONTINUE",
+              "DENY_CONTINUE",
+              "SUPPLEMENT_REQUIRED"
+            ]
+          },
+          "basisSummary": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000
+          },
+          "dueAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        }
+      },
+      "Decision": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "expectedVersion",
+          "conclusionCode",
+          "reasonSummary"
+        ],
+        "properties": {
+          "expectedVersion": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "conclusionCode": {
+            "type": "string",
+            "enum": [
+              "ALLOW",
+              "DENY"
+            ]
+          },
+          "reasonSummary": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000
+          }
+        }
+      },
+      "Result": {
+        "type": "object",
+        "required": [
+          "code",
+          "msg",
+          "data"
+        ],
+        "properties": {
+          "code": {
+            "type": "integer"
+          },
+          "msg": {
+            "type": "string"
+          },
+          "data": {
+            "type": "object",
+            "nullable": true
+          }
+        }
+      },
+      "Application": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "applicationRef": {
+            "type": "string"
+          },
+          "marketRef": {
+            "type": "string"
+          },
+          "merchantRef": {
+            "type": "string"
+          },
+          "merchantTypeCode": {
+            "type": "string"
+          },
+          "statusCode": {
+            "type": "string"
+          },
+          "reassessmentCode": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer"
+          },
+          "materialVersion": {
+            "type": "integer"
+          },
+          "reviewRound": {
+            "type": "integer"
+          },
+          "reviewAccepted": {
+            "type": "boolean"
+          },
+          "specialRequired": {
+            "type": "boolean"
+          },
+          "specialSatisfied": {
+            "type": "boolean"
+          },
+          "correctionDueAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "submittedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "materials": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MaterialView"
+            }
+          },
+          "reviews": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReviewView"
+            }
+          },
+          "specialConfirmations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SpecialView"
+            }
+          },
+          "decisions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DecisionView"
+            }
+          },
+          "certificationCheck": {
+            "$ref": "#/components/schemas/CertificationCheck"
+          },
+          "currentActivityBasis": {
+            "$ref": "#/components/schemas/ActivityBasis",
+            "description": "当前活动地点、时段、申请条件和材料清单；草稿阶段即返回，商户从这里读取提交所需policyVersion。与历史检查快照区分。"
+          },
+          "publicationConsent": {
+            "$ref": "#/components/schemas/PublicationConsentView"
+          }
+        }
+      },
+      "ApplicationResult": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Result"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "data": {
+                "$ref": "#/components/schemas/Application"
+              }
+            }
+          }
+        ]
+      },
+      "EffectSummary": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "currentEffectStatusCode": {
+            "type": "string"
+          },
+          "certificationVersion": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "effectiveAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "applicableMaterialCodes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "minimumStructuredSummary": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "CertificationSummary": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "merchantRef": {
+            "type": "string"
+          },
+          "merchantTypeCode": {
+            "type": "string"
+          },
+          "registrationCompleted": {
+            "type": "boolean"
+          },
+          "subject": {
+            "$ref": "#/components/schemas/EffectSummary"
+          },
+          "qualification": {
+            "$ref": "#/components/schemas/EffectSummary"
+          },
+          "qualificationUsable": {
+            "type": "boolean"
+          },
+          "qualificationApplicabilityGate": {
+            "type": "string"
+          }
+        }
+      },
+      "ActivityBasis": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "venueSummary": {
+            "type": "string"
+          },
+          "plannedStartAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "plannedEndAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "policyVersion": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "conditionCodes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "materialCodes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "CertificationCheck": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "checkRef": {
+            "type": "string"
+          },
+          "checkpointCode": {
+            "type": "string",
+            "enum": [
+              "SUBMISSION",
+              "REVIEW",
+              "DECISION",
+              "BEFORE_EXECUTION"
+            ]
+          },
+          "checkedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "summary": {
+            "$ref": "#/components/schemas/CertificationSummary"
+          },
+          "activityBasis": {
+            "$ref": "#/components/schemas/ActivityBasis"
+          }
+        },
+        "nullable": true
+      },
+      "MaterialView": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "materialRef": {
+            "type": "string"
+          },
+          "materialCode": {
+            "type": "string"
+          },
+          "materialVersion": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "fileRefs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "ReviewView": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "reviewRef": {
+            "type": "string"
+          },
+          "conclusionCode": {
+            "type": "string"
+          },
+          "locationMatch": {
+            "type": "string",
+            "nullable": true
+          },
+          "timeMatch": {
+            "type": "string",
+            "nullable": true
+          },
+          "projectsMatch": {
+            "type": "string",
+            "nullable": true
+          },
+          "affectedScope": {
+            "type": "string"
+          },
+          "reasonSummary": {
+            "type": "string"
+          },
+          "assignmentRef": {
+            "type": "string"
+          },
+          "reviewRound": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "dueAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        }
+      },
+      "SpecialView": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "specialRef": {
+            "type": "string"
+          },
+          "conclusionCode": {
+            "type": "string"
+          },
+          "basisSummary": {
+            "type": "string"
+          },
+          "assignmentRef": {
+            "type": "string"
+          },
+          "reviewRound": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "dueAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        }
+      },
+      "DecisionView": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "decisionRef": {
+            "type": "string"
+          },
+          "conclusionCode": {
+            "type": "string"
+          },
+          "effectStatusCode": {
+            "type": "string"
+          },
+          "previousDecisionRef": {
+            "type": "string",
+            "nullable": true
+          },
+          "reasonSummary": {
+            "type": "string"
+          },
+          "assignmentRef": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        }
+      },
+      "ApplicationItem": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "applicationRef": {
+            "type": "string"
+          },
+          "marketRef": {
+            "type": "string"
+          },
+          "merchantRef": {
+            "type": "string"
+          },
+          "statusCode": {
+            "type": "string"
+          },
+          "reassessmentCode": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "HistoryView": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "historyRef": {
+            "type": "string"
+          },
+          "stateDimensionCode": {
+            "type": "string"
+          },
+          "fromStateCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "toStateCode": {
+            "type": "string"
+          },
+          "reasonCode": {
+            "type": "string"
+          },
+          "affectedScope": {
+            "type": "string"
+          },
+          "occurredAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        }
+      },
+      "ApplicationList": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "records": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApplicationItem"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "pageNum": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "pageSize": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "pages": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "HistoryList": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "records": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HistoryView"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "pageNum": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "pageSize": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "pages": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "ApplicationListResult": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Result"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "data": {
+                "$ref": "#/components/schemas/ApplicationList"
+              }
+            }
+          }
+        ]
+      },
+      "HistoryListResult": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Result"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "data": {
+                "$ref": "#/components/schemas/HistoryList"
+              }
+            }
+          }
+        ]
+      }
+    }
+  }
+}

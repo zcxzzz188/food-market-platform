@@ -19,4 +19,7 @@ public interface OrganizerCertificationMaterialMapper {
 
     Long selectMaxVersion(@Param("caseRef") String caseRef,
                           @Param("materialCode") String materialCode);
+
+    int countByOrganizerAndObjectRef(@Param("organizerRef") String organizerRef,
+                                     @Param("objectRef") String objectRef);
 }

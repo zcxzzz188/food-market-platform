@@ -14,12 +14,16 @@ public interface TodoItemMapper extends BaseMapper<TodoItem> {
 
     List<TodoRecord> listMine(@Param("accountId") Long accountId,
                               @Param("organizerId") Long organizerId,
-                              @Param("platformOnly") boolean platformOnly,
+                              @Param("platformRole") boolean platformRole,
+                              @Param("organizerAdmin") boolean organizerAdmin,
                               @Param("state") String state,
                               @Param("now") LocalDateTime now);
 
     TodoItem selectByRefAndAccountForUpdate(@Param("todoRef") String todoRef,
                                             @Param("accountId") Long accountId,
+                                            @Param("organizerId") Long organizerId,
+                                            @Param("platformRole") boolean platformRole,
+                                            @Param("organizerAdmin") boolean organizerAdmin,
                                             @Param("now") LocalDateTime now);
 
     String selectTodoRefByRequiredEvent(@Param("assigneeAccountId") Long assigneeAccountId,
@@ -28,6 +32,9 @@ public interface TodoItemMapper extends BaseMapper<TodoItem> {
 
     com.zcx.domain.query.notice.TodoRecord selectViewByRefAndAccount(@Param("todoRef") String todoRef,
                                                                    @Param("accountId") Long accountId,
+                                                                   @Param("organizerId") Long organizerId,
+                                                                   @Param("platformRole") boolean platformRole,
+                                                                   @Param("organizerAdmin") boolean organizerAdmin,
                                                                    @Param("now") LocalDateTime now);
 
     int acknowledge(@Param("id") Long id,
@@ -35,4 +42,12 @@ public interface TodoItemMapper extends BaseMapper<TodoItem> {
                     @Param("expectedVersion") Long expectedVersion,
                     @Param("acknowledgedAt") LocalDateTime acknowledgedAt,
                     @Param("updatedAt") LocalDateTime updatedAt);
+
+    List<TodoItem> selectLegacyPendingMerchantTodosForUpdate(@Param("now") LocalDateTime now);
+
+    List<TodoItem> selectPendingMerchantTodosByRefsForUpdate(@Param("resourceRefs") List<String> resourceRefs);
+
+    int markTransferred(@Param("id") Long id,
+                        @Param("expectedVersion") Long expectedVersion,
+                        @Param("updatedAt") LocalDateTime updatedAt);
 }

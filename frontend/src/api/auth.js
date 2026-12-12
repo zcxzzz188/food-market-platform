@@ -31,13 +31,17 @@ export async function getCurrentContext() {
 
 export async function logout() {
   const csrfToken = readCookie('csrf_token')
+  const headers = {
+    'Idempotency-Key': createIdempotencyKey(),
+  }
+  if (csrfToken) {
+    headers['X-CSRF-Token'] = csrfToken
+  }
   const result = await rawRequest('/auth/logout', {
     method: 'POST',
+    auth: false,
     retry: false,
-    headers: {
-      'X-CSRF-Token': csrfToken,
-      'Idempotency-Key': createIdempotencyKey(),
-    },
+    headers,
   })
   setAccessToken(null)
   return {

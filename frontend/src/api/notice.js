@@ -1,28 +1,68 @@
 import { request } from './http.js'
+import { pageQuery } from './query.js'
 
-function pageQuery({ after = '', size = 20 } = {}) {
-  const query = new URLSearchParams()
-  if (after) query.set('page[after]', after)
-  query.set('page[size]', String(size))
-  return query.toString()
+const enc = encodeURIComponent
+
+export async function listNotifications(filters) {
+  const result = await request(`/me/notifications?${pageQuery(filters)}`)
+  return result.data
 }
 
-export async function listNotifications({ after = '', size = 20, unread = '' } = {}) {
-  const query = new URLSearchParams(pageQuery({ after, size }))
-  if (unread !== '') query.set('unread', String(unread))
-  const result = await request(`/me/notifications?${query.toString()}`)
-  return result.body
+export async function markNotificationRead(notificationRef) {
+  const result = await request(`/me/notifications/${enc(notificationRef)}/read`, {
+    method: 'POST',
+  })
+  return result.data
 }
 
-export async function listTodos({ after = '', size = 20, state = '' } = {}) {
-  const query = new URLSearchParams(pageQuery({ after, size }))
-  if (state) query.set('state', state)
-  const result = await request(`/me/todos?${query.toString()}`)
-  return result.body
+export async function confirmNotification(notificationRef, confirmNote = '') {
+  const result = await request(`/me/notifications/${enc(notificationRef)}/confirm`, {
+    method: 'POST',
+    body: JSON.stringify({ confirmNote: confirmNote || null }),
+  })
+  return result.data
+}
+
+export async function getContactSettings() {
+  const result = await request('/me/contact-settings', { cache: 'no-store' })
+  return result.data
+}
+
+export async function updateContactSettings(payload) {
+  const result = await request('/me/contact-settings', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  })
+  return result.data
+}
+
+export async function listNotificationFollowups(filters) {
+  const result = await request(`/notifications/followups?${pageQuery(filters)}`, { cache: 'no-store' })
+  return result.data
+}
+
+export async function retryNotificationEmail(notificationRef) {
+  const result = await request(`/notifications/${enc(notificationRef)}/retry-email`, {
+    method: 'POST',
+  })
+  return result.data
+}
+
+export async function recordNotificationFollowup(notificationRef, payload) {
+  const result = await request(`/notifications/${enc(notificationRef)}/followup`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  })
+  return result.data
+}
+
+export async function listTodos(filters) {
+  const result = await request(`/me/todos?${pageQuery(filters)}`)
+  return result.data
 }
 
 export async function acknowledgeTodo(todoRef, expectedVersion) {
-  const result = await request(`/todos/${encodeURIComponent(todoRef)}/acknowledge`, {
+  const result = await request(`/todos/${enc(todoRef)}/acknowledge`, {
     method: 'POST',
     body: JSON.stringify({ expectedVersion }),
   })

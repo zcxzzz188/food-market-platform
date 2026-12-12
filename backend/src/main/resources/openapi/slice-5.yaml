@@ -1,0 +1,1899 @@
+openapi: 3.0.3
+info:
+  title: Market closeout and participation publication
+  version: 1.0.0
+  description: 'UTC timestamps. Rule A: open rectifications, ABNORMAL inspections without rectification, and MANUAL_PENDING/OFFLINE_PENDING/LATE_PENDING/EXCEPTION
+    attendance block normal completion. Final results are immutable. FACT_ENDED/TERMINATED immediately filter ACTIVE participation
+    projections; no archive or scheduler is required. Previously published market history retains only name/category/region/planned
+    dates/demo flag; venueSummary becomes null. Unpublished markets are not automatically exposed. Post-event publication
+    needs a new administrator proposal and decision; merchant fields need a fresh owner confirmation. Only explicit display
+    fields are public. No correction/reopen API.'
+servers:
+- url: /api/v1
+security:
+- bearerAuth: []
+paths:
+  /markets/{marketRef}/completion:
+    get:
+      summary: completion
+      parameters:
+      - name: marketRef
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^mkt_[0-9a-f]{32}$
+      responses:
+        '200':
+          description: Success
+          headers:
+            X-Request-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CompletionResult'
+        '400':
+          description: Controlled error; msg and X-Request-Id
+          headers:
+            X-Request-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Result'
+        '401':
+          description: Controlled error; msg and X-Request-Id
+          headers:
+            X-Request-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Result'
+        '403':
+          description: Controlled error; msg and X-Request-Id
+          headers:
+            X-Request-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Result'
+        '404':
+          description: Controlled error; msg and X-Request-Id
+          headers:
+            X-Request-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Result'
+        '409':
+          description: Controlled error; msg and X-Request-Id
+          headers:
+            X-Request-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Result'
+        '422':
+          description: Controlled error; msg and X-Request-Id
+          headers:
+            X-Request-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Result'
+        '503':
+          description: Controlled error; msg and X-Request-Id
+          headers:
+            X-Request-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Result'
+  /markets/{marketRef}/end-checks:
+    post:
+      summary: end-checks
+      parameters:
+      - name: marketRef
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^mkt_[0-9a-f]{32}$
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 128
+      responses:
+        '200':
+          description: Success
+          headers:
+            X-Request-Id:
+              schema:
+                type: string
+            Idempotency-Replayed:
+              schema:
+                type: boolean
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CompletionResult'
+        '400':
+          description: Controlled error; msg and X-Request-Id
+          headers:
+            X-Request-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Result'
+        '401':
+          description: Controlled error; msg and X-Request-Id
+          headers:
+            X-Request-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Result'
+        '403':
+          description: Controlled error; msg and X-Request-Id
+          headers:
+            X-Request-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Result'
+        '404':
+          description: Controlled error; msg and X-Request-Id
+          headers:
+            X-Request-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Result'
+        '409':
+          description: Controlled error; msg and X-Request-Id
+          headers:
+            X-Request-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Result'
+        '422':
+          description: Controlled error; msg and X-Request-Id
+          headers:
+            X-Request-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Result'
+        '503':
+          description: Controlled error; msg and X-Request-Id
+          headers:
+            X-Request-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Result'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Command'
+    get:
+      summary: end-checks
+      parameters:
+      - name: marketRef
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^mkt_[0-9a-f]{32}$
+      - name: pageNum
+        in: query
+        schema:
+          type: integer
+          format: int32
+          minimum: 1
+          default: 1
+      - name: pageSize
+        in: query
+        schema:
+          type: integer
+          format: int32
+          minimum: 1
+          default: 10
+          maximum: 100
+      responses:
+        '200':
+          description: Success
+          headers:
+            X-Request-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CheckPageResult'
+        '400':
+          description: Controlled error; msg and X-Request-Id
+          headers:
+            X-Request-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Result'
+        '401':
+          description: Controlled error; msg and X-Request-Id
+          headers:
+            X-Request-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Result'
+        '403':
+          description: Controlled error; msg and X-Request-Id
+          headers:
+            X-Request-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Result'
+        '404':
+          description: Controlled error; msg and X-Request-Id
+          headers:
+            X-Request-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Result'
+        '409':
+          description: Controlled error; msg and X-Request-Id
+          headers:
+            X-Request-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Result'
+        '422':
+          description: Controlled error; msg and X-Request-Id
+          headers:
+            X-Request-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Result'
+        '503':
+          description: Controlled error; msg and X-Request-Id
+          headers:
+            X-Request-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Result'
+  /markets/{marketRef}/normal-completions:
+    post:
+      summary: normal-completions
+      parameters:
+      - name: marketRef
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^mkt_[0-9a-f]{32}$
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 128
+      responses:
+        '200':
+          description: Success
+          headers:
+            X-Request-Id:
+              schema:
+                type: string
+            Idempotency-Replayed:
+              schema:
+                type: boolean
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CompletionResult'
+        '400':
+          description: Controlled error; msg and X-Request-Id
+          headers:
+            X-Request-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Result'
+        '401':
+          description: Controlled error; msg and X-Request-Id
+          headers:
+            X-Request-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Result'
+        '403':
+          description: Controlled error; msg and X-Request-Id
+          headers:
+            X-Request-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Result'
+        '404':
+          description: Controlled error; msg and X-Request-Id
+          headers:
+            X-Request-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Result'
+        '409':
+          description: Controlled error; msg and X-Request-Id
+          headers:
+            X-Request-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Result'
+        '422':
+          description: Controlled error; msg and X-Request-Id
+          headers:
+            X-Request-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Result'
+        '503':
+          description: Controlled error; msg and X-Request-Id
+          headers:
+            X-Request-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Result'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Command'
+  /markets/{marketRef}/minimal-archives:
+    post:
+      summary: minimal-archives
+      parameters:
+      - name: marketRef
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^mkt_[0-9a-f]{32}$
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 128
+      responses:
+        '200':
+          description: Success
+          headers:
+            X-Request-Id:
+              schema:
+                type: string
+            Idempotency-Replayed:
+              schema:
+                type: boolean
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CompletionResult'
+        '400':
+          description: Controlled error; msg and X-Request-Id
+          headers:
+            X-Request-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Result'
+        '401':
+          description: Controlled error; msg and X-Request-Id
+          headers:
+            X-Request-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Result'
+        '403':
+          description: Controlled error; msg and X-Request-Id
+          headers:
+            X-Request-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Result'
+        '404':
+          description: Controlled error; msg and X-Request-Id
+          headers:
+            X-Request-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Result'
+        '409':
+          description: Controlled error; msg and X-Request-Id
+          headers:
+            X-Request-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Result'
+        '422':
+          description: Controlled error; msg and X-Request-Id
+          headers:
+            X-Request-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Result'
+        '503':
+          description: Controlled error; msg and X-Request-Id
+          headers:
+            X-Request-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Result'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Command'
+  /onsite-participations/{onsiteRef}/publication:
+    get:
+      summary: publication
+      parameters:
+      - name: onsiteRef
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^ons_[0-9a-f]{32}$
+      responses:
+        '200':
+          description: Success
+          headers:
+            X-Request-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublicationResult'
+        '400':
+          description: Controlled error; msg and X-Request-Id
+          headers:
+            X-Request-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Result'
+        '401':
+          description: Controlled error; msg and X-Request-Id
+          headers:
+            X-Request-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Result'
+        '403':
+          description: Controlled error; msg and X-Request-Id
+          headers:
+            X-Request-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Result'
+        '404':
+          description: Controlled error; msg and X-Request-Id
+          headers:
+            X-Request-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Result'
+        '409':
+          description: Controlled error; msg and X-Request-Id
+          headers:
+            X-Request-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Result'
+        '422':
+          description: Controlled error; msg and X-Request-Id
+          headers:
+            X-Request-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Result'
+        '503':
+          description: Controlled error; msg and X-Request-Id
+          headers:
+            X-Request-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Result'
+  /onsite-participations/{onsiteRef}/publication-proposals:
+    post:
+      summary: publication-proposals
+      parameters:
+      - name: onsiteRef
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^ons_[0-9a-f]{32}$
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 128
+      responses:
+        '200':
+          description: Success
+          headers:
+            X-Request-Id:
+              schema:
+                type: string
+            Idempotency-Replayed:
+              schema:
+                type: boolean
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublicationResult'
+        '400':
+          description: Controlled error; msg and X-Request-Id
+          headers:
+            X-Request-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Result'
+        '401':
+          description: Controlled error; msg and X-Request-Id
+          headers:
+            X-Request-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Result'
+        '403':
+          description: Controlled error; msg and X-Request-Id
+          headers:
+            X-Request-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Result'
+        '404':
+          description: Controlled error; msg and X-Request-Id
+          headers:
+            X-Request-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Result'
+        '409':
+          description: Controlled error; msg and X-Request-Id
+          headers:
+            X-Request-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Result'
+        '422':
+          description: Controlled error; msg and X-Request-Id
+          headers:
+            X-Request-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Result'
+        '503':
+          description: Controlled error; msg and X-Request-Id
+          headers:
+            X-Request-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Result'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PublicationRequest'
+  /participation-publications/{ref}/merchant-confirmations:
+    post:
+      summary: merchant-confirmations
+      parameters:
+      - name: ref
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^pub_[0-9a-f]{32}$
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 128
+      responses:
+        '200':
+          description: Success
+          headers:
+            X-Request-Id:
+              schema:
+                type: string
+            Idempotency-Replayed:
+              schema:
+                type: boolean
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublicationResult'
+        '400':
+          description: Controlled error; msg and X-Request-Id
+          headers:
+            X-Request-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Result'
+        '401':
+          description: Controlled error; msg and X-Request-Id
+          headers:
+            X-Request-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Result'
+        '403':
+          description: Controlled error; msg and X-Request-Id
+          headers:
+            X-Request-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Result'
+        '404':
+          description: Controlled error; msg and X-Request-Id
+          headers:
+            X-Request-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Result'
+        '409':
+          description: Controlled error; msg and X-Request-Id
+          headers:
+            X-Request-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Result'
+        '422':
+          description: Controlled error; msg and X-Request-Id
+          headers:
+            X-Request-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Result'
+        '503':
+          description: Controlled error; msg and X-Request-Id
+          headers:
+            X-Request-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Result'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Command'
+  /participation-publications/{ref}/decisions:
+    post:
+      summary: decisions
+      parameters:
+      - name: ref
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^pub_[0-9a-f]{32}$
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 128
+      responses:
+        '200':
+          description: Success
+          headers:
+            X-Request-Id:
+              schema:
+                type: string
+            Idempotency-Replayed:
+              schema:
+                type: boolean
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublicationResult'
+        '400':
+          description: Controlled error; msg and X-Request-Id
+          headers:
+            X-Request-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Result'
+        '401':
+          description: Controlled error; msg and X-Request-Id
+          headers:
+            X-Request-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Result'
+        '403':
+          description: Controlled error; msg and X-Request-Id
+          headers:
+            X-Request-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Result'
+        '404':
+          description: Controlled error; msg and X-Request-Id
+          headers:
+            X-Request-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Result'
+        '409':
+          description: Controlled error; msg and X-Request-Id
+          headers:
+            X-Request-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Result'
+        '422':
+          description: Controlled error; msg and X-Request-Id
+          headers:
+            X-Request-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Result'
+        '503':
+          description: Controlled error; msg and X-Request-Id
+          headers:
+            X-Request-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Result'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PublicationDecision'
+  /participation-publications/{ref}/history:
+    get:
+      summary: history
+      parameters:
+      - name: ref
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^pub_[0-9a-f]{32}$
+      - name: pageNum
+        in: query
+        schema:
+          type: integer
+          format: int32
+          minimum: 1
+          default: 1
+      - name: pageSize
+        in: query
+        schema:
+          type: integer
+          format: int32
+          minimum: 1
+          default: 10
+          maximum: 100
+      responses:
+        '200':
+          description: Success
+          headers:
+            X-Request-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublicationHistoryPageResult'
+        '400':
+          description: Controlled error; msg and X-Request-Id
+          headers:
+            X-Request-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Result'
+        '401':
+          description: Controlled error; msg and X-Request-Id
+          headers:
+            X-Request-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Result'
+        '403':
+          description: Controlled error; msg and X-Request-Id
+          headers:
+            X-Request-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Result'
+        '404':
+          description: Controlled error; msg and X-Request-Id
+          headers:
+            X-Request-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Result'
+        '409':
+          description: Controlled error; msg and X-Request-Id
+          headers:
+            X-Request-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Result'
+        '422':
+          description: Controlled error; msg and X-Request-Id
+          headers:
+            X-Request-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Result'
+        '503':
+          description: Controlled error; msg and X-Request-Id
+          headers:
+            X-Request-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Result'
+  /public/markets/{marketRef}/participations:
+    get:
+      summary: participations
+      parameters:
+      - name: marketRef
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^mkt_[0-9a-f]{32}$
+      - name: pageNum
+        in: query
+        schema:
+          type: integer
+          format: int32
+          minimum: 1
+          default: 1
+      - name: pageSize
+        in: query
+        schema:
+          type: integer
+          format: int32
+          minimum: 1
+          default: 10
+          maximum: 100
+      responses:
+        '200':
+          description: Success
+          headers:
+            X-Request-Id:
+              schema:
+                type: string
+            Cache-Control:
+              schema:
+                type: string
+                enum:
+                - no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublicParticipationPageResult'
+        '400':
+          description: Controlled error; msg and X-Request-Id
+          headers:
+            X-Request-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Result'
+        '401':
+          description: Controlled error; msg and X-Request-Id
+          headers:
+            X-Request-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Result'
+        '403':
+          description: Controlled error; msg and X-Request-Id
+          headers:
+            X-Request-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Result'
+        '404':
+          description: Controlled error; msg and X-Request-Id
+          headers:
+            X-Request-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Result'
+        '409':
+          description: Controlled error; msg and X-Request-Id
+          headers:
+            X-Request-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Result'
+        '422':
+          description: Controlled error; msg and X-Request-Id
+          headers:
+            X-Request-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Result'
+        '503':
+          description: Controlled error; msg and X-Request-Id
+          headers:
+            X-Request-Id:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Result'
+      security: []
+  /recruitment/markets:
+    get:
+      summary: 商户端正在招摊的市集列表
+      parameters:
+      - name: pageNum
+        in: query
+        schema: { type: integer, minimum: 1, default: 1 }
+      - name: pageSize
+        in: query
+        schema: { type: integer, minimum: 1, maximum: 100, default: 10 }
+      - name: regionCode
+        in: query
+        schema: { type: string, enum: [JINHUA_JINDONG] }
+      - name: startFrom
+        in: query
+        schema: { type: string, format: date-time }
+      - name: startTo
+        in: query
+        schema: { type: string, format: date-time }
+      - name: minRemainingSlots
+        in: query
+        schema: { type: integer, minimum: 0 }
+      - name: allowedMerchantType
+        in: query
+        schema: { type: string, enum: [FIXED_FOOD_MERCHANT, FOOD_STALL] }
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecruitmentMarketListResult'
+  /public/recruitment/invites/{inviteToken}:
+    get:
+      summary: 定向受邀报名落地页只读摘要
+      security: []
+      parameters:
+      - name: inviteToken
+        in: path
+        required: true
+        schema: { type: string, pattern: '^minv_[0-9a-f]{32}$' }
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecruitmentMarketResult'
+  /markets/{marketRef}/invite-link/regenerate:
+    post:
+      summary: 生成或刷新市集定向报名邀请链接
+      parameters:
+      - name: marketRef
+        in: path
+        required: true
+        schema: { type: string, pattern: '^mkt_[0-9a-f]{32}$' }
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema: { type: string, minLength: 1, maxLength: 128 }
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MarketResult'
+  /markets/{marketRef}/publications/batch-preview:
+    get:
+      summary: 活动期中签且已分配摊位批量公示预览
+      parameters:
+      - name: marketRef
+        in: path
+        required: true
+        schema: { type: string, pattern: '^mkt_[0-9a-f]{32}$' }
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BatchPreviewResult'
+  /markets/{marketRef}/publications/batch-publish:
+    post:
+      summary: 活动期批量发布已获报名授权的摊位公示
+      parameters:
+      - name: marketRef
+        in: path
+        required: true
+        schema: { type: string, pattern: '^mkt_[0-9a-f]{32}$' }
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema: { type: string, minLength: 1, maxLength: 128 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BatchPublishRequest'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BatchPublishResultEnvelope'
+  /participation-publications/{ref}/merchant-withdrawals:
+    post:
+      summary: 商户本人随时单点撤回公开展示并作废报名公开授权
+      parameters:
+      - name: ref
+        in: path
+        required: true
+        schema: { type: string, pattern: '^pub_[0-9a-f]{32}$' }
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema: { type: string, minLength: 1, maxLength: 128 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Command'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublicationResult'
+  /applications/{applicationRef}/publication-consent/withdraw:
+    post:
+      summary: 商户本人随时单点撤回报名公开授权（已公开对象同步下线）
+      parameters:
+      - name: applicationRef
+        in: path
+        required: true
+        schema: { type: string, pattern: '^app_[0-9a-f]{32}$' }
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema: { type: string, minLength: 1, maxLength: 128 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConsentWithdrawRequest'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConsentWithdrawResultEnvelope'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    Command:
+      type: object
+      properties:
+        expectedVersion:
+          type: integer
+          format: int64
+          minimum: 0
+        reasonSummary:
+          type: string
+          minLength: 1
+          maxLength: 1000
+      required:
+      - expectedVersion
+      - reasonSummary
+    PublicationRequest:
+      type: object
+      properties:
+        expectedVersion:
+          type: integer
+          format: int64
+          minimum: 0
+        merchantDisplayName:
+          type: string
+          nullable: true
+          minLength: 1
+          maxLength: 200
+        boothDisplayName:
+          type: string
+          nullable: true
+          minLength: 1
+          maxLength: 200
+        basisSummary:
+          type: string
+          minLength: 1
+          maxLength: 1000
+      required:
+      - expectedVersion
+      - basisSummary
+    PublicationDecision:
+      type: object
+      properties:
+        expectedVersion:
+          type: integer
+          format: int64
+          minimum: 0
+        actionCode:
+          type: string
+          enum:
+          - PUBLISH
+          - WITHDRAW
+        reasonSummary:
+          type: string
+          minLength: 1
+          maxLength: 1000
+      required:
+      - expectedVersion
+      - actionCode
+      - reasonSummary
+    Check:
+      type: object
+      properties:
+        checkRef:
+          type: string
+        marketRef:
+          type: string
+        openRectifications:
+          type: integer
+          format: int32
+        unhandledInspections:
+          type: integer
+          format: int32
+        pendingAttendance:
+          type: integer
+          format: int32
+        certificationSnapshot:
+          type: string
+        resultCode:
+          type: string
+        reasonSummary:
+          type: string
+        actorAccountRef:
+          type: string
+        recordedAt:
+          type: string
+          format: date-time
+        version:
+          type: integer
+          format: int64
+      required:
+      - checkRef
+      - marketRef
+      - openRectifications
+      - unhandledInspections
+      - pendingAttendance
+      - certificationSnapshot
+      - resultCode
+      - reasonSummary
+      - actorAccountRef
+      - recordedAt
+      - version
+    Completion:
+      type: object
+      properties:
+        marketRef:
+          type: string
+        stateCode:
+          type: string
+          enum:
+          - PROCESSING
+          - END_CHECKING
+          - NORMAL_COMPLETED
+          - MINIMAL_ARCHIVED
+        version:
+          type: integer
+          format: int64
+        latestCheck:
+          allOf:
+          - $ref: '#/components/schemas/Check'
+          nullable: true
+      required:
+      - marketRef
+      - stateCode
+      - version
+      - latestCheck
+    Publication:
+      type: object
+      properties:
+        publicationRef:
+          type: string
+        onsiteRef:
+          type: string
+        marketRef:
+          type: string
+        periodCode:
+          type: string
+          enum:
+          - ACTIVE
+          - POST_EVENT
+        stateCode:
+          type: string
+          enum:
+          - PENDING
+          - PUBLISHED
+          - WITHDRAWN
+          - ENDED_OFFLINE
+        merchantDisplayName:
+          type: string
+          nullable: true
+        boothDisplayName:
+          type: string
+          nullable: true
+        basisSummary:
+          type: string
+        merchantConfirmed:
+          type: boolean
+        consentSourceCode:
+          type: string
+          enum:
+          - MANUAL_CONFIRMATION
+          - APPLICATION_CONSENT
+        version:
+          type: integer
+          format: int64
+      required:
+      - publicationRef
+      - onsiteRef
+      - marketRef
+      - periodCode
+      - stateCode
+      - merchantDisplayName
+      - boothDisplayName
+      - basisSummary
+      - merchantConfirmed
+      - consentSourceCode
+      - version
+    PublicationHistory:
+      type: object
+      properties:
+        historyRef:
+          type: string
+        publicationRef:
+          type: string
+        actionCode:
+          type: string
+        snapshotJson:
+          type: string
+        actorAccountRef:
+          type: string
+        recordedAt:
+          type: string
+          format: date-time
+        version:
+          type: integer
+          format: int64
+      required:
+      - historyRef
+      - publicationRef
+      - actionCode
+      - snapshotJson
+      - actorAccountRef
+      - recordedAt
+      - version
+    PublicParticipation:
+      type: object
+      properties:
+        publicationRef:
+          type: string
+        marketRef:
+          type: string
+        merchantDisplayName:
+          type: string
+          nullable: true
+        boothDisplayName:
+          type: string
+          nullable: true
+        demoDataFlag:
+          type: boolean
+        periodCode:
+          type: string
+      required:
+      - publicationRef
+      - marketRef
+      - merchantDisplayName
+      - boothDisplayName
+      - demoDataFlag
+      - periodCode
+    Result:
+      type: object
+      properties:
+        code:
+          type: integer
+          format: int32
+        msg:
+          type: string
+        data: {}
+      required:
+      - code
+      - msg
+      - data
+    CheckPage:
+      type: object
+      properties:
+        records:
+          type: array
+          items:
+            $ref: '#/components/schemas/Check'
+        total:
+          type: integer
+          format: int64
+        pageNum:
+          type: integer
+          format: int32
+        pageSize:
+          type: integer
+          format: int32
+        pages:
+          type: integer
+          format: int32
+      required:
+      - records
+      - total
+      - pageNum
+      - pageSize
+      - pages
+    PublicationHistoryPage:
+      type: object
+      properties:
+        records:
+          type: array
+          items:
+            $ref: '#/components/schemas/PublicationHistory'
+        total:
+          type: integer
+          format: int64
+        pageNum:
+          type: integer
+          format: int32
+        pageSize:
+          type: integer
+          format: int32
+        pages:
+          type: integer
+          format: int32
+      required:
+      - records
+      - total
+      - pageNum
+      - pageSize
+      - pages
+    PublicParticipationPage:
+      type: object
+      properties:
+        records:
+          type: array
+          items:
+            $ref: '#/components/schemas/PublicParticipation'
+        total:
+          type: integer
+          format: int64
+        pageNum:
+          type: integer
+          format: int32
+        pageSize:
+          type: integer
+          format: int32
+        pages:
+          type: integer
+          format: int32
+      required:
+      - records
+      - total
+      - pageNum
+      - pageSize
+      - pages
+    CompletionResult:
+      type: object
+      properties:
+        code:
+          type: integer
+          format: int32
+        msg:
+          type: string
+        data:
+          $ref: '#/components/schemas/Completion'
+      required:
+      - code
+      - msg
+      - data
+    PublicationResult:
+      type: object
+      properties:
+        code:
+          type: integer
+          format: int32
+        msg:
+          type: string
+        data:
+          $ref: '#/components/schemas/Publication'
+      required:
+      - code
+      - msg
+      - data
+    CheckPageResult:
+      type: object
+      properties:
+        code:
+          type: integer
+          format: int32
+        msg:
+          type: string
+        data:
+          $ref: '#/components/schemas/CheckPage'
+      required:
+      - code
+      - msg
+      - data
+    PublicationHistoryPageResult:
+      type: object
+      properties:
+        code:
+          type: integer
+          format: int32
+        msg:
+          type: string
+        data:
+          $ref: '#/components/schemas/PublicationHistoryPage'
+      required:
+      - code
+      - msg
+      - data
+    PublicParticipationPageResult:
+      type: object
+      properties:
+        code:
+          type: integer
+          format: int32
+        msg:
+          type: string
+        data:
+          $ref: '#/components/schemas/PublicParticipationPage'
+      required:
+      - code
+      - msg
+      - data
+    CategoryQuota:
+      type: object
+      properties:
+        categoryName: { type: string }
+        quotaCount: { type: integer }
+    ApplicationPolicy:
+      type: object
+      properties:
+        policyRef: { type: string }
+        conditionCodes: { type: array, items: { type: string } }
+        materialCategoryCodes: { type: array, items: { type: string } }
+        policyVersion: { type: integer, format: int64 }
+    RecruitmentInfo:
+      type: object
+      properties:
+        feeSummary: { type: string, nullable: true }
+        operatingConditions: { type: string, nullable: true }
+        applicationOpenAt: { type: string, format: date-time, nullable: true }
+        applicationDeadlineAt: { type: string, format: date-time, nullable: true }
+        resultExpectedSummary: { type: string, nullable: true }
+        totalBoothSlots: { type: integer, nullable: true }
+        categoryQuotas: { type: array, items: { $ref: '#/components/schemas/CategoryQuota' } }
+        allowedMerchantTypes: { type: array, items: { type: string } }
+        recruitmentMode: { type: string }
+        inviteToken: { type: string, nullable: true }
+        approvedCount: { type: integer }
+        allocatedCount: { type: integer }
+        remainingSlots: { type: integer, nullable: true }
+        slotMeaningNotice: { type: string }
+    Market:
+      type: object
+      properties:
+        marketRef: { type: string }
+        organizerRef: { type: string }
+        displayName: { type: string }
+        categoryCode: { type: string }
+        regionCode: { type: string }
+        venueSummary: { type: string, nullable: true }
+        plannedStartAt: { type: string, format: date-time }
+        plannedEndAt: { type: string, format: date-time }
+        factStartedAt: { type: string, format: date-time, nullable: true }
+        factEndedAt: { type: string, format: date-time, nullable: true }
+        lifecycleStatus: { type: string }
+        applicationStatus: { type: string }
+        publicStatus: { type: string }
+        demoDataFlag: { type: boolean }
+        marketVersion: { type: integer, format: int64 }
+        reviewerAssignmentStatus: { type: string }
+        applicationPolicy: { $ref: '#/components/schemas/ApplicationPolicy' }
+        recruitment: { $ref: '#/components/schemas/RecruitmentInfo' }
+    MarketResult:
+      type: object
+      properties:
+        code: { type: integer, format: int32 }
+        msg: { type: string }
+        data: { $ref: '#/components/schemas/Market' }
+    RecruitmentMarket:
+      type: object
+      properties:
+        marketRef: { type: string }
+        organizerRef: { type: string, nullable: true }
+        organizerDisplayName: { type: string, nullable: true }
+        displayName: { type: string }
+        categoryCode: { type: string }
+        regionCode: { type: string }
+        venueSummary: { type: string, nullable: true }
+        plannedStartAt: { type: string, format: date-time }
+        plannedEndAt: { type: string, format: date-time }
+        lifecycleStatus: { type: string }
+        applicationStatus: { type: string }
+        feeSummary: { type: string, nullable: true }
+        operatingConditions: { type: string, nullable: true }
+        applicationOpenAt: { type: string, format: date-time, nullable: true }
+        applicationDeadlineAt: { type: string, format: date-time, nullable: true }
+        resultExpectedSummary: { type: string, nullable: true }
+        totalBoothSlots: { type: integer, nullable: true }
+        categoryQuotas: { type: array, items: { $ref: '#/components/schemas/CategoryQuota' } }
+        allowedMerchantTypes: { type: array, items: { type: string } }
+        recruitmentMode: { type: string }
+        inviteToken: { type: string, nullable: true }
+        approvedCount: { type: integer }
+        allocatedCount: { type: integer }
+        remainingSlots: { type: integer, nullable: true }
+        slotMeaningNotice: { type: string }
+        conditionCodes: { type: array, items: { type: string } }
+        materialCategoryCodes: { type: array, items: { type: string } }
+        existingApplicationRef: { type: string, nullable: true }
+        existingApplicationStatus: { type: string, nullable: true }
+    RecruitmentMarketList:
+      type: object
+      properties:
+        records: { type: array, items: { $ref: '#/components/schemas/RecruitmentMarket' } }
+        total: { type: integer, format: int64 }
+        pageNum: { type: integer, format: int32 }
+        pageSize: { type: integer, format: int32 }
+        pages: { type: integer, format: int32 }
+    RecruitmentMarketListResult:
+      type: object
+      properties:
+        code: { type: integer, format: int32 }
+        msg: { type: string }
+        data: { $ref: '#/components/schemas/RecruitmentMarketList' }
+    RecruitmentMarketResult:
+      type: object
+      properties:
+        code: { type: integer, format: int32 }
+        msg: { type: string }
+        data: { $ref: '#/components/schemas/RecruitmentMarket' }
+    BatchPublishRequest:
+      type: object
+      properties:
+        onsiteRefs: { type: array, items: { type: string } }
+        basisSummary: { type: string }
+    ConsentWithdrawRequest:
+      type: object
+      properties:
+        reasonSummary: { type: string }
+    BatchPreviewItem:
+      type: object
+      properties:
+        onsiteRef: { type: string }
+        applicationRef: { type: string }
+        merchantRef: { type: string }
+        boothCode: { type: string }
+        boothLabel: { type: string }
+        consentStatus: { type: string }
+        allowMerchantName: { type: boolean }
+        allowBoothName: { type: boolean }
+        authorizedMerchantDisplayName: { type: string, nullable: true }
+        consentedAt: { type: string, format: date-time, nullable: true }
+        withdrawnAt: { type: string, format: date-time, nullable: true }
+        publicationRef: { type: string, nullable: true }
+        publicationState: { type: string }
+        publicationVersion: { type: integer, format: int64, nullable: true }
+        consentSourceCode: { type: string, nullable: true }
+        previewMerchantDisplayName: { type: string, nullable: true }
+        previewBoothDisplayName: { type: string, nullable: true }
+        eligibleForBatchPublish: { type: boolean }
+        ineligibleReason: { type: string, nullable: true }
+    BatchPreview:
+      type: object
+      properties:
+        marketRef: { type: string }
+        marketLifecycleStatus: { type: string }
+        marketPublicStatus: { type: string }
+        totalAllocated: { type: integer }
+        consentedCount: { type: integer }
+        unconsentedCount: { type: integer }
+        withdrawnCount: { type: integer }
+        alreadyPublishedCount: { type: integer }
+        publishableCount: { type: integer }
+        activePeriodRuleNotice: { type: string }
+        postEventRuleNotice: { type: string }
+        recheckRuleNotice: { type: string }
+        items: { type: array, items: { $ref: '#/components/schemas/BatchPreviewItem' } }
+    BatchPreviewResult:
+      type: object
+      properties:
+        code: { type: integer, format: int32 }
+        msg: { type: string }
+        data: { $ref: '#/components/schemas/BatchPreview' }
+    BatchPublishResult:
+      type: object
+      properties:
+        marketRef: { type: string }
+        publishedCount: { type: integer }
+        skippedCount: { type: integer }
+        publications: { type: array, items: { $ref: '#/components/schemas/Publication' } }
+    BatchPublishResultEnvelope:
+      type: object
+      properties:
+        code: { type: integer, format: int32 }
+        msg: { type: string }
+        data: { $ref: '#/components/schemas/BatchPublishResult' }
+    ConsentWithdrawResult:
+      type: object
+      properties:
+        applicationRef: { type: string }
+        consentGranted: { type: boolean }
+        withdrawnAt: { type: string, format: date-time, nullable: true }
+        withdrawReason: { type: string, nullable: true }
+        publicationRef: { type: string, nullable: true }
+        publicationState: { type: string, nullable: true }
+    ConsentWithdrawResultEnvelope:
+      type: object
+      properties:
+        code: { type: integer, format: int32 }
+        msg: { type: string }
+        data: { $ref: '#/components/schemas/ConsentWithdrawResult' }

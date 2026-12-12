@@ -17,8 +17,8 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @SpringBootTest
-@ActiveProfiles("local")
-class IdentityMapperIT {
+@ActiveProfiles("it")
+class IdentityMapperIT extends com.zcx.support.IsolatedTestDatabaseGuard {
 
     private static final Set<String> APPROVED_ROLE_CODES = Set.of(
             "PLATFORM_ADMIN",
@@ -60,7 +60,7 @@ class IdentityMapperIT {
     @Test
     void insertsUserAccountAndReturnsAutoIncrementedIdentifier() {
         UserAccount account = new UserAccount();
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = LocalDateTime.now(java.time.ZoneOffset.UTC);
         account.setLoginIdentifier("verify-002-" + UUID.randomUUID());
         account.setAccountRef("acct_" + UUID.randomUUID().toString().replace("-", ""));
         account.setPasswordHash("hash-not-secret");

@@ -41,9 +41,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @EnabledIfEnvironmentVariable(named = "SLICE2_REAL_S3_IT", matches = "true")
 @SpringBootTest
 @AutoConfigureMockMvc
-@ActiveProfiles("local")
+@ActiveProfiles("it")
 @Transactional
-class S3CompatibleObjectStoreIT {
+class S3CompatibleObjectStoreIT extends com.zcx.support.IsolatedTestDatabaseGuard {
 
     private static final KeyPair KEY_PAIR = createKeyPair();
 
@@ -106,7 +106,7 @@ class S3CompatibleObjectStoreIT {
     }
 
     @Test
-    void organizerMultipartUploadDoesNotCreateMerchantFileMetadataSideEffect() throws Exception {
+    void organizerMultipartUploadCreatesBoundFileMetadata() throws Exception {
         ApiFixture fixture = insertApiFixture();
         byte[] content = "%PDF-1.7\nSlice 2 API-SUP production proof".getBytes(StandardCharsets.US_ASCII);
         byte[] secondContent = "%PDF-1.7\nSlice 2 API-SUP second proof".getBytes(StandardCharsets.US_ASCII);
@@ -131,19 +131,27 @@ class S3CompatibleObjectStoreIT {
                     .andExpect(status().isCreated());
 
             var metadata = jdbcTemplate.queryForList(
-                    "SELECT object_ref, owner_account_id FROM file_metadata WHERE owner_account_id=? ORDER BY file_metadata_id DESC",
+                    "SELECT object_ref, owner_account_id, lifecycle_status_code FROM file_metadata WHERE owner_account_id=? ORDER BY file_metadata_id DESC",
                     fixture.accountId());
-            assertEquals(0, metadata.size());
+            assertEquals(2, metadata.size());
+            metadata.forEach(row -> {
+                assertEquals(fixture.accountId(), ((Number) row.get("owner_account_id")).longValue());
+                assertEquals("BOUND", row.get("lifecycle_status_code"));
+            });
             assertEquals(2, jdbcTemplate.queryForObject(
                     "SELECT COUNT(*) FROM organizer_certification_material m "
-                            + "JOIN organizer_certification_case c ON c.case_ref=m.case_ref "
-                            + "WHERE c.organizer_ref=? AND m.object_ref IS NOT NULL",
-                    Integer.class, fixture.organizerRef()));
+                            + "JOIN organizer_certification_case c ON c.case_id=m.case_id "
+                            + "JOIN organizer o ON o.organizer_id=c.organizer_id "
+                            + "JOIN file_metadata f ON f.file_metadata_id=m.file_metadata_id "
+                            + "WHERE o.organizer_ref=? AND f.owner_account_id=? AND f.lifecycle_status_code='BOUND'",
+                    Integer.class, fixture.organizerRef(), fixture.accountId()));
         } finally {
             jdbcTemplate.queryForList(
-                            "SELECT m.object_ref FROM organizer_certification_material m "
-                                    + "JOIN organizer_certification_case c ON c.case_ref=m.case_ref "
-                                    + "WHERE c.organizer_ref=? AND m.object_ref IS NOT NULL",
+                            "SELECT f.object_ref FROM organizer_certification_material m "
+                                    + "JOIN organizer_certification_case c ON c.case_id=m.case_id "
+                                    + "JOIN organizer o ON o.organizer_id=c.organizer_id "
+                                    + "JOIN file_metadata f ON f.file_metadata_id=m.file_metadata_id "
+                                    + "WHERE o.organizer_ref=?",
                             fixture.organizerRef())
                     .forEach(row -> store.delete((String) row.get("object_ref")));
         }
@@ -164,7 +172,7 @@ class S3CompatibleObjectStoreIT {
         try {
             byte[] uncompletedContent = "%PDF-1.7\nuncompleted".getBytes(StandardCharsets.US_ASCII);
             List<String> uncompletedRefs = new ArrayList<>();
-            for (int i = 0; i < 4; i++) {
+            for (int i = 0; i < 1; i++) {
                 uncompletedRefs.add(createUploadIntent(fixture, uncompletedContent, "uncompleted-intent-" + i));
             }
             var unboundResponse = mockMvc.perform(post("/api/v1/merchants/{merchantRef}/subject-certifications/submissions",
@@ -177,18 +185,18 @@ class S3CompatibleObjectStoreIT {
                     .andReturn().getResponse();
             assertEquals(403004, objectMapper.readTree(unboundResponse.getContentAsString()).path("code").asInt());
             assertEquals(0, jdbcTemplate.queryForObject(
-                    "SELECT COUNT(*) FROM merchant_subject_certification sc "
-                            + "JOIN merchant me ON me.merchant_id=sc.merchant_id WHERE me.merchant_ref=?",
+                    "SELECT COUNT(*) FROM merchant_certification sc "
+                            + "JOIN merchant me ON me.merchant_id=sc.merchant_id WHERE sc.cert_kind_code='SUBJECT' AND me.merchant_ref=?",
                     Integer.class, fixture.merchantRef()));
             assertEquals(0, jdbcTemplate.queryForObject(
                     "SELECT COUNT(*) FROM merchant_certification_material m "
-                            + "JOIN merchant_subject_certification sc ON sc.subject_certification_id=m.subject_certification_id "
+                            + "JOIN merchant_certification sc ON sc.cert_kind_code='SUBJECT' AND sc.certification_id=m.certification_id "
                             + "JOIN merchant me ON me.merchant_id=sc.merchant_id WHERE me.merchant_ref=?",
                     Integer.class, fixture.merchantRef()));
             assertEquals(0, jdbcTemplate.queryForObject(
                     "SELECT COUNT(*) FROM merchant_certification_material_file_link l "
                             + "JOIN merchant_certification_material m ON m.merchant_material_id=l.merchant_material_id "
-                            + "JOIN merchant_subject_certification sc ON sc.subject_certification_id=m.subject_certification_id "
+                            + "JOIN merchant_certification sc ON sc.cert_kind_code='SUBJECT' AND sc.certification_id=m.certification_id "
                             + "JOIN merchant me ON me.merchant_id=sc.merchant_id WHERE me.merchant_ref=?",
                     Integer.class, fixture.merchantRef()));
 
@@ -209,7 +217,7 @@ class S3CompatibleObjectStoreIT {
                     .andExpect(status().isForbidden());
 
             List<String> certificationRefs = new ArrayList<>();
-            for (int i = 1; i <= 4; i++) {
+            for (int i = 1; i <= 1; i++) {
                 byte[] content = ("%PDF-1.7\nmerchant-certification-" + i + "-" + UUID.randomUUID())
                         .getBytes(StandardCharsets.US_ASCII);
                 String fileRef = createUploadIntent(fixture, content, "merchant-cert-intent-" + i);
@@ -218,21 +226,17 @@ class S3CompatibleObjectStoreIT {
                 objectRefs.add(fileRef);
             }
 
-            String body = "{\"processKindCode\":\"FIRST\",\"materials\":["
-                    + materialJson("MAT-FS-001", certificationRefs.get(0)) + ","
-                    + materialJson("MAT-FS-002", certificationRefs.get(1)) + ","
-                    + materialJson("MAT-FS-003", certificationRefs.get(2)) + ","
-                    + materialJson("MAT-FS-004", certificationRefs.get(3)) + "]}";
+            String body = certificationBody(certificationRefs);
             mockMvc.perform(post("/api/v1/merchants/{merchantRef}/subject-certifications/submissions", fixture.merchantRef())
                     .header("Authorization", auth(fixture))
                     .header("Idempotency-Key", "merchant-certification-submit")
                     .contentType(MediaType.APPLICATION_JSON)
                     .content(body))
                     .andExpect(status().isAccepted());
-            assertEquals(4, jdbcTemplate.queryForObject(
+            assertEquals(1, jdbcTemplate.queryForObject(
                     "SELECT COUNT(*) FROM merchant_certification_material_file_link l "
                             + "JOIN merchant_certification_material m ON m.merchant_material_id=l.merchant_material_id "
-                            + "JOIN merchant_subject_certification sc ON sc.subject_certification_id=m.subject_certification_id "
+                            + "JOIN merchant_certification sc ON sc.cert_kind_code='SUBJECT' AND sc.certification_id=m.certification_id "
                             + "JOIN merchant me ON me.merchant_id=sc.merchant_id "
                             + "JOIN file_metadata f ON f.file_metadata_id=l.file_metadata_id "
                             + "WHERE me.merchant_ref=? AND sc.current_marker=1 AND f.owner_account_id=?",
@@ -330,28 +334,26 @@ class S3CompatibleObjectStoreIT {
     private void cleanupMerchantApiFixture(MerchantApiFixture fixture) {
         jdbcTemplate.update(
                 "DELETE t FROM todo_item t "
-                        + "JOIN merchant_subject_certification sc "
-                        + "  ON t.source_event_key=CONCAT('MERCHANT_CERTIFICATION:SUBJECT_CERTIFICATION_REVIEW:', sc.subject_cert_ref) "
+                        + "JOIN merchant_certification sc "
+                        + "  ON t.source_event_key=CONCAT('MERCHANT_CERTIFICATION:SUBJECT_CERTIFICATION_REVIEW:', sc.certification_ref) "
                         + "JOIN merchant me ON me.merchant_id=sc.merchant_id WHERE me.merchant_ref=?",
                 fixture.merchantRef());
         jdbcTemplate.update("DELETE l FROM merchant_certification_material_file_link l "
                 + "JOIN merchant_certification_material m ON m.merchant_material_id=l.merchant_material_id "
-                + "JOIN merchant_subject_certification sc ON sc.subject_certification_id=m.subject_certification_id "
+                + "JOIN merchant_certification sc ON sc.cert_kind_code='SUBJECT' AND sc.certification_id=m.certification_id "
                 + "JOIN merchant me ON me.merchant_id=sc.merchant_id WHERE me.merchant_ref=?", fixture.merchantRef());
         jdbcTemplate.update("DELETE sf FROM merchant_material_structured_field sf "
                 + "JOIN merchant_certification_material m ON m.merchant_material_id=sf.merchant_material_id "
-                + "JOIN merchant_subject_certification sc ON sc.subject_certification_id=m.subject_certification_id "
+                + "JOIN merchant_certification sc ON sc.cert_kind_code='SUBJECT' AND sc.certification_id=m.certification_id "
                 + "JOIN merchant me ON me.merchant_id=sc.merchant_id WHERE me.merchant_ref=?", fixture.merchantRef());
-        jdbcTemplate.update("DELETE tr FROM merchant_subject_certification_state_transition tr "
-                + "JOIN merchant_subject_certification sc ON sc.subject_certification_id=tr.subject_certification_id "
+        jdbcTemplate.update("DELETE tr FROM merchant_certification_state_transition tr "
+                + "JOIN merchant_certification sc ON sc.cert_kind_code='SUBJECT' AND sc.certification_id=tr.certification_id "
                 + "JOIN merchant me ON me.merchant_id=sc.merchant_id WHERE me.merchant_ref=?", fixture.merchantRef());
         jdbcTemplate.update("DELETE m FROM merchant_certification_material m "
-                + "JOIN merchant_subject_certification sc ON sc.subject_certification_id=m.subject_certification_id "
+                + "JOIN merchant_certification sc ON sc.cert_kind_code='SUBJECT' AND sc.certification_id=m.certification_id "
                 + "JOIN merchant me ON me.merchant_id=sc.merchant_id WHERE me.merchant_ref=?", fixture.merchantRef());
-        jdbcTemplate.update("DELETE sc FROM merchant_subject_certification sc "
-                + "JOIN merchant me ON me.merchant_id=sc.merchant_id WHERE me.merchant_ref=?", fixture.merchantRef());
-        jdbcTemplate.update("DELETE h FROM merchant_registration_history h "
-                + "JOIN merchant me ON me.merchant_id=h.merchant_id WHERE me.merchant_ref=?", fixture.merchantRef());
+        jdbcTemplate.update("DELETE sc FROM merchant_certification sc "
+                + "JOIN merchant me ON me.merchant_id=sc.merchant_id WHERE sc.cert_kind_code='SUBJECT' AND me.merchant_ref=?", fixture.merchantRef());
         jdbcTemplate.update("DELETE FROM audit_log WHERE actor_account_id=?", fixture.accountId());
         jdbcTemplate.update("DELETE FROM file_metadata WHERE owner_account_id=?", fixture.accountId());
         jdbcTemplate.update("DELETE FROM merchant WHERE merchant_ref=?", fixture.merchantRef());
@@ -361,11 +363,8 @@ class S3CompatibleObjectStoreIT {
     }
 
     private String certificationBody(List<String> refs) {
-        return "{\"processKindCode\":\"FIRST\",\"materials\":["
-                + materialJson("MAT-FS-001", refs.get(0)) + ","
-                + materialJson("MAT-FS-002", refs.get(1)) + ","
-                + materialJson("MAT-FS-003", refs.get(2)) + ","
-                + materialJson("MAT-FS-004", refs.get(3)) + "]}";
+        return "{\"processKindCode\":\"FIRST\",\"agencyProofRequired\":false,\"materials\":["
+                + materialJson("MAT-FS-001", refs.get(0)) + "]}";
     }
 
     private String materialJson(String code, String fileRef) {
@@ -384,7 +383,7 @@ class S3CompatibleObjectStoreIT {
         String accountRef = "acct_" + UUID.randomUUID().toString().replace("-", "");
         String familyRef = "fam_" + UUID.randomUUID().toString().replace("-", "");
         String login = "api-sup-" + UUID.randomUUID();
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = LocalDateTime.now(java.time.ZoneOffset.UTC);
         jdbcTemplate.update("INSERT INTO user_account (account_ref,login_identifier,password_hash,account_status_code,created_at,updated_at) VALUES (?,?,?,'ACTIVE',?,?)",
                 accountRef, login, "not-used", now, now);
         Long accountId = jdbcTemplate.queryForObject("SELECT account_id FROM user_account WHERE account_ref=?", Long.class, accountRef);
@@ -396,7 +395,7 @@ class S3CompatibleObjectStoreIT {
                 UUID.randomUUID().toString().replace("-", "") + UUID.randomUUID().toString().replace("-", ""),
                 accountId, now, now.plusDays(1), now, now);
         String organizerRef = "org_" + UUID.randomUUID().toString().replace("-", "");
-        jdbcTemplate.update("INSERT INTO organizer (organizer_ref,display_name,created_by_account_id,version,created_at,updated_at) VALUES (?,?,?,0,?,?)",
+        jdbcTemplate.update("INSERT INTO organizer(organizer_ref,display_name,created_by_account_id,version,created_at,updated_at) VALUES(?,?,?,0,?,?)",
                 organizerRef, "API-SUP owner scope", accountId, now, now);
         Long organizerId = jdbcTemplate.queryForObject("SELECT organizer_id FROM organizer WHERE organizer_ref=?", Long.class, organizerRef);
         jdbcTemplate.update("INSERT INTO organizer_member (member_ref,organizer_id,account_id,effective_at,is_current,version,granted_by_account_id,created_at,updated_at) VALUES (?,?,?, ?,TRUE,0,?,?,?)",
@@ -409,7 +408,7 @@ class S3CompatibleObjectStoreIT {
         String accountRef = "acct_" + UUID.randomUUID().toString().replace("-", "");
         String familyRef = "fam_" + UUID.randomUUID().toString().replace("-", "");
         String login = prefix + "-" + UUID.randomUUID();
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = LocalDateTime.now(java.time.ZoneOffset.UTC);
         jdbcTemplate.update("INSERT INTO user_account (account_ref,login_identifier,password_hash,account_status_code,created_at,updated_at) VALUES (?,?,?,'ACTIVE',?,?)",
                 accountRef, login, "not-used", now, now);
         Long accountId = jdbcTemplate.queryForObject("SELECT account_id FROM user_account WHERE account_ref=?", Long.class, accountRef);

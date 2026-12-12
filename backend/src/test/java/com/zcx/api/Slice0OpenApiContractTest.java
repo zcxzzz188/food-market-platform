@@ -22,8 +22,8 @@ class Slice0OpenApiContractTest {
         Object parsed = new Yaml().load(yaml);
         assertTrue(yaml.startsWith("openapi: 3.1.0"));
         assertTrue(yaml.contains("version: 1.0.0-slice0"));
-        assertEquals(16, yaml.lines().filter(line -> line.strip().startsWith("operationId:")).count());
-        assertEquals(15, yaml.lines().filter(line -> line.startsWith("  /")).count());
+        assertEquals(29, yaml.lines().filter(line -> line.strip().startsWith("operationId:")).count());
+        assertEquals(26, yaml.lines().filter(line -> line.startsWith("  /")).count());
         assertFalse(yaml.contains("/audit/all"));
         assertFalse(yaml.contains("tenantId"));
         assertTrue(yaml.contains("/api/v1"));

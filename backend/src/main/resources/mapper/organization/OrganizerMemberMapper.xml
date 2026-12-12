@@ -27,6 +27,12 @@
         LIMIT 1
     </select>
 
+    <select id="selectRecordForUpdate" resultType="com.zcx.domain.query.organization.OrganizerMemberRecord">
+        SELECT <include refid="memberColumns"/>
+        FROM organizer_member m JOIN organizer o ON o.organizer_id=m.organizer_id
+        JOIN user_account a ON a.account_id=m.account_id
+        WHERE m.member_ref=#{memberRef} AND m.organizer_id=#{organizerId} FOR UPDATE OF m
+    </select>
     <select id="selectCurrentRowsByAccount" resultType="com.zcx.domain.query.organization.OrganizerMemberRecord">
         SELECT <include refid="memberColumns"/>
         FROM organizer_member m
@@ -49,6 +55,13 @@
           AND (m.expires_at IS NULL OR m.expires_at &gt; #{now})
           AND m.revoked_at IS NULL
         ORDER BY m.organizer_member_id
+    </select>
+    <select id="selectCurrentRowsForUpdate" resultType="com.zcx.domain.query.organization.OrganizerMemberRecord">
+        SELECT <include refid="memberColumns"/>
+        FROM organizer_member m JOIN organizer o ON o.organizer_id=m.organizer_id
+        JOIN user_account a ON a.account_id=m.account_id
+        WHERE m.account_id=#{accountId} AND m.is_current=1 AND m.revoked_at IS NULL
+        ORDER BY m.organizer_member_id FOR UPDATE OF m
     </select>
 
     <select id="selectCurrentEntityByOrganizerAndAccount" resultType="com.zcx.domain.entity.organization.OrganizerMember">
@@ -100,7 +113,7 @@
     <update id="revoke">
         UPDATE organizer_member
         SET is_current = FALSE,
-            revoked_at = #{revokedAt},
+            revoked_at = GREATEST(#{revokedAt},effective_at),
             revoked_by_account_id = #{revokedByAccountId},
             revocation_reason = #{reason},
             version = version + 1,

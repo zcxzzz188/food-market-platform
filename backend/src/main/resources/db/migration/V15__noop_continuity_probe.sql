@@ -1,0 +1,2 @@
+-- No-op migration verifying continuity after the V14 reconciliation.
+-- Retain this file because its application is recorded in Flyway history.

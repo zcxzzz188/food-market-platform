@@ -13,7 +13,5 @@ public class AiTaskInputEntity {
     private Long id;
     private Long aiProcessingTaskId;
     private Long merchantMaterialId;
-    private String inputSummary;
-    private String inputSha256;
     private LocalDateTime createdAt;
 }

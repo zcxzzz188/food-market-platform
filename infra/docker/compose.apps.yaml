@@ -1,0 +1,91 @@
+# 与 compose.yaml 合并使用；不改变既有基础设施及其数据卷。
+services:
+  ai-service:
+    build: ../../ai-service
+    ports:
+      - "127.0.0.1:18081:18081"
+    environment:
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:?Use infra/docker/start.ps1 to load the existing key}
+      DEEPSEEK_MODEL: deepseek-flash
+      AI_INTERNAL_AUTH_TOKEN: ${AI_INTERNAL_AUTH_TOKEN:?AI_INTERNAL_AUTH_TOKEN is required}
+      AI_ALLOW_LOCAL_FILES: "false"
+      AI_WARMUP_ON_STARTUP: "true"
+      APP_OBJECT_STORAGE_ENDPOINT: http://minio:9000
+      APP_OBJECT_STORAGE_BUCKET: ${APP_OBJECT_STORAGE_BUCKET:-food-market-platform-private}
+      APP_OBJECT_STORAGE_ACCESS_KEY: ${APP_OBJECT_STORAGE_ACCESS_KEY:?APP_OBJECT_STORAGE_ACCESS_KEY is required}
+      APP_OBJECT_STORAGE_SECRET_KEY: ${APP_OBJECT_STORAGE_SECRET_KEY:?APP_OBJECT_STORAGE_SECRET_KEY is required}
+      APP_OBJECT_STORAGE_REGION: ${APP_OBJECT_STORAGE_REGION:-us-east-1}
+    volumes:
+      - ai-model-cache:/root/.paddlex
+    depends_on:
+      minio:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; r=urllib.request.urlopen('http://127.0.0.1:18081/health', timeout=3); assert r.status==200 and r.headers.get('X-AI-Warmed-Up')=='true'"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 90s
+    restart: unless-stopped
+
+  backend:
+    build: ../../backend
+    ports:
+      - "127.0.0.1:8080:8080"
+    environment:
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-local}
+      APP_DB_URL: jdbc:mysql://mysql:3306/${MYSQL_DATABASE:-food_market_platform}?useUnicode=true&characterEncoding=UTF-8&serverTimezone=UTC
+      APP_DB_USERNAME: ${MYSQL_USER:-food_market_app}
+      APP_DB_PASSWORD: ${MYSQL_PASSWORD:?MYSQL_PASSWORD is required}
+      APP_REDIS_HOST: redis
+      APP_REDIS_PORT: "6379"
+      APP_REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD is required}
+      APP_OBJECT_STORAGE_ENDPOINT: http://minio:9000
+      APP_OBJECT_STORAGE_BUCKET: ${APP_OBJECT_STORAGE_BUCKET:-food-market-platform-private}
+      APP_OBJECT_STORAGE_ACCESS_KEY: ${APP_OBJECT_STORAGE_ACCESS_KEY:?APP_OBJECT_STORAGE_ACCESS_KEY is required}
+      APP_OBJECT_STORAGE_SECRET_KEY: ${APP_OBJECT_STORAGE_SECRET_KEY:?APP_OBJECT_STORAGE_SECRET_KEY is required}
+      APP_OBJECT_STORAGE_REGION: ${APP_OBJECT_STORAGE_REGION:-us-east-1}
+      APP_JWT_ENABLED: "true"
+      APP_JWT_KEY_DIR: /var/lib/fmp-keys
+      APP_AI_SERVICE_BASE_URL: http://ai-service:18081
+      APP_AI_SERVICE_AUTH_TOKEN: ${AI_INTERNAL_AUTH_TOKEN:?AI_INTERNAL_AUTH_TOKEN is required}
+      # 仅信任同编排中的 frontend Nginx 反代容器转发头，拒绝直连客户端伪造 X-Forwarded-For/X-Real-IP
+      APP_LOGIN_TRUST_FORWARDED_FOR: "true"
+      APP_LOGIN_TRUSTED_PROXIES: "frontend"
+      # 本入口只使用当前已初始化的数据库，不在启动时应用新迁移。
+      SPRING_FLYWAY_ENABLED: "false"
+    volumes:
+      - backend-jwt-keys:/var/lib/fmp-keys
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      ai-service:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "--max-time", "3", "http://127.0.0.1:8080/api/v1/public/markets?pageNum=1"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 40s
+    restart: unless-stopped
+
+  frontend:
+    build: ../../frontend
+    ports:
+      - "127.0.0.1:5173:5173"
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "--max-time", "3", "http://127.0.0.1:5173/"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+    restart: unless-stopped
+
+volumes:
+  ai-model-cache:
+  backend-jwt-keys:

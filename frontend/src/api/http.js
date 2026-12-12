@@ -1,4 +1,4 @@
-const configuredBase = import.meta.env.VITE_API_BASE_URL || '/api/v1'
+const configuredBase = import.meta.env?.VITE_API_BASE_URL || '/api/v1'
 export const API_BASE_URL = configuredBase.replace(/\/$/, '')
 
 let accessToken = null
@@ -6,11 +6,11 @@ let refreshInFlight = null
 
 export class ApiError extends Error {
   constructor(status, body, response) {
-    super(body?.message || `请求失败（${status}）`)
+    super(body?.msg || `请求失败（${status}）`)
     this.name = 'ApiError'
     this.status = status
     this.body = body || {}
-    this.requestId = body?.requestId || ''
+    this.requestId = response?.headers.get('X-Request-Id') || ''
     this.response = response
   }
 }
@@ -41,13 +41,13 @@ async function readBody(response) {
   try {
     return JSON.parse(text)
   } catch {
-    return { message: '服务端返回了无法解析的响应。' }
+    return { msg: '服务端返回了无法解析的响应。' }
   }
 }
 
 async function requestOnce(path, options = {}) {
   const headers = new Headers(options.headers || {})
-  if (options.body !== undefined && options.body !== null && !headers.has('Content-Type')) {
+  if (options.body !== undefined && options.body !== null && !(options.body instanceof FormData) && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json')
   }
   if (accessToken && options.auth !== false) {
@@ -59,14 +59,15 @@ async function requestOnce(path, options = {}) {
     headers,
     credentials: 'include',
   })
-  const body = await readBody(response)
+  const body = response.ok && options.responseType === 'blob' ? await response.blob() : await readBody(response)
   if (!response.ok) throw new ApiError(response.status, body, response)
 
   return {
     status: response.status,
     body,
-    data: body?.data ?? body,
+    data: body && Object.hasOwn(body, 'data') ? body.data : body,
     headers: response.headers,
+    requestId: response.headers.get('X-Request-Id') || '',
   }
 }
 
@@ -81,6 +82,9 @@ async function refreshAccessToken() {
     retry: false,
   })
   setAccessToken(result.data?.accessToken)
+  if (typeof globalThis.window?.dispatchEvent === 'function' && typeof CustomEvent === 'function') {
+    globalThis.window.dispatchEvent(new CustomEvent('auth-refreshed', { detail: result.data }))
+  }
   return result
 }
 
@@ -95,6 +99,7 @@ export async function request(path, options = {}) {
     const canRefresh = error instanceof ApiError
       && error.status === 401
       && options.retry !== false
+      && options.auth !== false
       && !path.startsWith('/auth/')
 
     if (!canRefresh) throw error
@@ -110,7 +115,9 @@ export async function request(path, options = {}) {
       return await requestOnce(path, { ...options, retry: false })
     } catch (refreshError) {
       setAccessToken(null)
-      window.dispatchEvent(new CustomEvent('auth-expired'))
+      if (typeof globalThis.window?.dispatchEvent === 'function' && typeof CustomEvent === 'function') {
+        globalThis.window.dispatchEvent(new CustomEvent('auth-expired'))
+      }
       throw refreshError
     }
   }

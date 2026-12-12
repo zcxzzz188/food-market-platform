@@ -1,23 +1,24 @@
 <script setup>
+import PageControls from '../../components/PageControls.vue'
 import { onMounted, reactive, ref } from 'vue'
 import { acknowledgeTodo, listTodos } from '../../api/notice.js'
 import { errorText, formatDate, neutralNotFound, targetText } from '../../shared/view.js'
 
 const todos = ref([])
-const page = ref({ nextAfter: null })
+const page = ref({ pageNum: 1, pageSize: 20, total: 0, pages: 0 })
 const loading = ref(false)
 const savingRef = ref('')
 const error = ref(null)
 const success = ref('')
 const filters = reactive({ state: '' })
 
-async function load(after = '') {
+async function load(pageNum = 1) {
   loading.value = true
   error.value = null
   try {
-    const result = await listTodos({ after, size: 20, state: filters.state })
-    todos.value = result?.data || []
-    page.value = result?.page || { nextAfter: null }
+    const result = await listTodos({ pageNum, pageSize: 20, state: filters.state })
+    todos.value = result?.records || []
+    page.value = result
   } catch (caught) {
     error.value = caught
     todos.value = []
@@ -82,6 +83,6 @@ onMounted(() => load())
         </tbody>
       </table>
     </div>
-    <div v-if="page.nextAfter" class="form-actions" style="margin-top: 18px"><button class="button secondary small" type="button" :disabled="loading" @click="load(page.nextAfter)">加载下一页</button></div>
+    <PageControls :page="page" :loading="loading" @change="load" />
   </section>
 </template>

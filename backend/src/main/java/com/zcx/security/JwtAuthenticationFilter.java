@@ -53,7 +53,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             JwtService.AccessClaims claims = jwtService.validateAccess(header.substring(7), Instant.now());
             var account = userAccountMapper.selectByAccountRef(claims.accountRef());
             if (account == null || !"ACTIVE".equals(account.getAccountStatusCode())
-                    || !authRefreshTokenMapper.existsActiveFamily(claims.familyRef(), java.time.LocalDateTime.now())) {
+                    || !authRefreshTokenMapper.existsActiveFamily(claims.familyRef(), java.time.LocalDateTime.now(java.time.ZoneOffset.UTC))) {
                 throw new JwtService.JwtValidationException("session rejected");
             }
             SecurityPrincipal principal = new SecurityPrincipal(account.getId(), account.getAccountRef(),

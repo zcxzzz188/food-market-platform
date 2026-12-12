@@ -14,6 +14,7 @@ import com.zcx.domain.dto.organization.OrganizerCertificationInvalidationRequest
 import com.zcx.domain.dto.organization.OrganizerCertificationQueryDTO;
 import com.zcx.domain.dto.organization.OrganizerCertificationSubmissionRequest;
 import com.zcx.domain.entity.audit.AuditLog;
+import com.zcx.domain.entity.file.FileMetadataEntity;
 import com.zcx.domain.entity.organization.Organizer;
 import com.zcx.domain.entity.organization.OrganizerCertificationCase;
 import com.zcx.domain.entity.organization.OrganizerCertificationCurrent;
@@ -21,6 +22,7 @@ import com.zcx.domain.entity.organization.OrganizerCertificationHistory;
 import com.zcx.domain.entity.organization.OrganizerCertificationMaterial;
 import com.zcx.domain.vo.organization.OrganizerCertificationViews;
 import com.zcx.mapper.audit.AuditLogMapper;
+import com.zcx.mapper.file.FileMetadataMapper;
 import com.zcx.mapper.organization.OrganizerCertificationCaseMapper;
 import com.zcx.mapper.organization.OrganizerCertificationCurrentMapper;
 import com.zcx.mapper.organization.OrganizerCertificationHistoryMapper;
@@ -41,6 +43,7 @@ import com.zcx.service.objectstorage.PrivateObjectStore;
 import com.zcx.service.organization.StructuredFactsRegistry;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
@@ -69,6 +72,7 @@ public class OrganizerCertificationServiceImpl implements com.zcx.service.organi
     private final OrganizerCertificationCaseMapper caseMapper;
     private final OrganizerCertificationMaterialMapper materialMapper;
     private final OrganizerCertificationHistoryMapper historyMapper;
+    private final FileMetadataMapper fileMetadataMapper;
     private final IdempotencyGuard idempotencyGuard;
     private final RequiredAuditService requiredAuditService;
     private final AuditLogMapper auditLogMapper;
@@ -85,6 +89,7 @@ public class OrganizerCertificationServiceImpl implements com.zcx.service.organi
             OrganizerCertificationCaseMapper caseMapper,
             OrganizerCertificationMaterialMapper materialMapper,
             OrganizerCertificationHistoryMapper historyMapper,
+            FileMetadataMapper fileMetadataMapper,
             IdempotencyGuard idempotencyGuard,
             RequiredAuditService requiredAuditService,
             AuditLogMapper auditLogMapper,
@@ -99,6 +104,7 @@ public class OrganizerCertificationServiceImpl implements com.zcx.service.organi
         this.caseMapper = caseMapper;
         this.materialMapper = materialMapper;
         this.historyMapper = historyMapper;
+        this.fileMetadataMapper = fileMetadataMapper;
         this.idempotencyGuard = idempotencyGuard;
         this.requiredAuditService = requiredAuditService;
         this.auditLogMapper = auditLogMapper;
@@ -122,7 +128,7 @@ public class OrganizerCertificationServiceImpl implements com.zcx.service.organi
                 new PageInfo<>(rows);
         return new OrganizerCertificationViews.GovernanceListVO(rows.stream().map(row ->
                 new OrganizerCertificationViews.GovernanceEntry(
-                row.getOrganizerId(), row.getOrganizerRef(), row.getDisplayName(), row.getCurrentEffectStatus(),
+                row.getOrganizerRef(), row.getDisplayName(), row.getCurrentEffectStatus(),
                 row.getCurrentCertificationRef(), row.getCurrentCaseRef(), row.getCurrentValidFrom(),
                 row.getCurrentValidUntil(), row.getProcessKind(), row.getProcessStatus(),
                 value(row.getVersion()))).toList(), page.getTotal(), page.getPageNum(), page.getPageSize(),
@@ -176,13 +182,7 @@ public class OrganizerCertificationServiceImpl implements com.zcx.service.organi
         OrganizerCertificationCurrent current = currentMapper.selectByOrganizerRefForUpdate(organizerRef);
         long expectedVersion = value(request.getExpectedVersion());
         if (current == null) {
-            if (expectedVersion != 0) {
-                throw ApiExceptions.concurrencyConflict();
-            }
-            current = newCurrent(organizerRef);
-            if (currentMapper.insert(current) != 1) {
-                throw ApiExceptions.dependencyUnavailable();
-            }
+            throw ApiExceptions.dependencyUnavailable();
         }
         if (value(current.getVersion()) != expectedVersion) {
             throw ApiExceptions.concurrencyConflict();
@@ -193,7 +193,7 @@ public class OrganizerCertificationServiceImpl implements com.zcx.service.organi
 
         String previousCaseRef = current.getCurrentCaseRef();
         closeCurrentCaseIfPresent(organizerRef, previousCaseRef);
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
         OrganizerCertificationCase certificationCase = new OrganizerCertificationCase();
         certificationCase.setCaseRef(externalRefGenerator.generate("case"));
         certificationCase.setOrganizerRef(organizerRef);
@@ -211,8 +211,8 @@ public class OrganizerCertificationServiceImpl implements com.zcx.service.organi
         List<String> objectRefsToDelete = new ArrayList<>();
         try {
             for (CertificationMaterialRequest materialRequest : request.getMaterials()) {
-                PrivateObjectStore.StoredObject stored = storeOrResolve(materialRequest, uploads,
-                        objectRefsToDelete);
+                ResolvedMaterialObject stored = storeOrResolve(materialRequest, uploads,
+                        objectRefsToDelete, principal, organizerRef, now);
                 OrganizerCertificationMaterial material = toMaterial(materialRequest, certificationCase,
                         principal, now, stored);
                 materialMapper.insert(material);
@@ -237,11 +237,15 @@ public class OrganizerCertificationServiceImpl implements com.zcx.service.organi
             appendHistory(organizerRef, certificationCase.getCaseRef(), fromEffect, fromEffect,
                     "SUBMITTED", request.getCorrectionNote(), principal.accountRef(), now,
                     current.getVersion(), auditRef);
-            todoService.createRequired(new TodoService.TodoCommand(principal.accountId(), scope.organizer().getId(),
+            Long platformAdminAccountId = organizerMapper.selectPlatformAdminAccountId(now);
+            if (platformAdminAccountId == null) {
+                throw ApiExceptions.requiredTodoUnavailable();
+            }
+            todoService.createRequired(new TodoService.TodoCommand(platformAdminAccountId, scope.organizer().getId(),
                     null, certificationCase.getCaseRef(), "ORGANIZER_CERTIFICATION_REVIEW",
                     "组织资质待审核", "请完成组织资质案件的审核或补正处理。", null));
-            scheduleNotification(principal, scope.organizer().getId(), certificationCase.getCaseRef(),
-                    "组织资质提交已登记", "认证案件已进入待审核状态。");
+            scheduleNotification(platformAdminAccountId, principal.accountId(), scope.organizer().getId(),
+                    certificationCase.getCaseRef(), "组织资质待审核", "主办组织已提交认证材料，案件已进入待审核状态。");
             return new ServiceResult<>(toView(organizerRef), false);
         } catch (RuntimeException exception) {
             deleteUploadedObjects(objectRefsToDelete);
@@ -276,7 +280,7 @@ public class OrganizerCertificationServiceImpl implements com.zcx.service.organi
                 .contains(certificationCase.getCaseStatus())) {
             throw ApiExceptions.businessPrecondition("CERTIFICATION_CASE_NOT_DECIDABLE");
         }
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
         String oldEffect = current.getCurrentEffectStatus();
         boolean approved = "APPROVED".equals(request.getDecisionCode());
         boolean correctionRequired = "CORRECTION_REQUIRED".equals(request.getDecisionCode());
@@ -322,15 +326,23 @@ public class OrganizerCertificationServiceImpl implements com.zcx.service.organi
                 "ORGANIZER_CERTIFICATION_CASE", request.getCaseRef(), now));
         appendHistory(organizerRef, request.getCaseRef(), oldEffect, newEffect, request.getDecisionCode(),
                 request.getReason(), principal.accountRef(), now, current.getVersion(), auditRef);
+        Long organizerAdminAccountId = organizerMapper.selectOrganizerAdminAccountId(
+                organizer.getId(), certificationCase.getSubmittedByAccountRef(), now);
         if (correctionRequired) {
-            todoService.createRequired(new TodoService.TodoCommand(principal.accountId(), organizer.getId(), null,
+            if (organizerAdminAccountId == null) {
+                throw ApiExceptions.requiredTodoUnavailable();
+            }
+            todoService.createRequired(new TodoService.TodoCommand(organizerAdminAccountId, organizer.getId(), null,
                     request.getCaseRef(), "ORGANIZER_CERTIFICATION_REVIEW", "组织资质待补正",
                     "请补正认证材料后重新提交审核。", null));
         }
-        scheduleNotification(principal, organizer.getId(), request.getCaseRef(),
-                correctionRequired ? "组织资质需要补正" : "组织资质结论已登记",
-                correctionRequired ? "平台管理员已要求补正认证材料。"
-                        : "平台管理员已完成组织资质案件结论。");
+        if (organizerAdminAccountId != null) {
+            scheduleNotification(organizerAdminAccountId, principal.accountId(), organizer.getId(),
+                    request.getCaseRef(),
+                    correctionRequired ? "组织资质需要补正" : "组织资质结论已登记",
+                    correctionRequired ? "平台管理员已要求补正认证材料。"
+                            : "平台管理员已完成组织资质案件结论。");
+        }
         return new ServiceResult<>(toView(organizerRef), false);
     }
 
@@ -353,7 +365,7 @@ public class OrganizerCertificationServiceImpl implements com.zcx.service.organi
                 || !"APPROVED_VALID".equals(current.getCurrentEffectStatus())) {
             throw ApiExceptions.businessPrecondition("CERTIFICATION_NOT_VALID_FOR_INVALIDATION");
         }
-        LocalDateTime now = request.getOccurredAt() == null ? LocalDateTime.now() : request.getOccurredAt();
+        LocalDateTime now = request.getOccurredAt() == null ? LocalDateTime.now(ZoneOffset.UTC) : request.getOccurredAt();
         String oldEffect = current.getCurrentEffectStatus();
         current.setCurrentEffectStatus("INVALIDATED");
         current.setCurrentValidUntil(now);
@@ -387,23 +399,40 @@ public class OrganizerCertificationServiceImpl implements com.zcx.service.organi
                     externalRefGenerator.generate("evt"), "HUMAN", principal.accountId(), roleCode(principal),
                     organizer.getId(), null, "ORGANIZER_CERTIFICATION_MATERIAL_ACCESS_AUTHORIZED", "CERTIFICATION_MATERIAL",
                     materialRef, "SUCCESS", "ACCESS_AUDIT_RECORDED", null, null, null, null,
-                    "CERTIFICATION_MATERIAL_OBJECT", material.getObjectRef(), LocalDateTime.now()));
+                    "CERTIFICATION_MATERIAL_OBJECT", material.getObjectRef(), LocalDateTime.now(ZoneOffset.UTC)));
         } catch (RuntimeException exception) {
             throw ApiExceptions.materialAccessAuditUnavailable();
         }
         return new MaterialAccess(material.getObjectRef(), material.getObjectMime(), value(material.getObjectSizeBytes()));
     }
 
-    private PrivateObjectStore.StoredObject storeOrResolve(CertificationMaterialRequest request,
+    private ResolvedMaterialObject storeOrResolve(CertificationMaterialRequest request,
                                                             List<MaterialUpload> uploads,
-                                                            List<String> objectsToDelete) {
+                                                            List<String> objectsToDelete,
+                                                            SecurityPrincipal principal,
+                                                            String organizerRef,
+                                                            LocalDateTime now) {
         MaterialUpload upload = findUpload(request, uploads);
         if (upload != null) {
             validateUpload(upload);
             String objectRef = externalRefGenerator.generate("obj");
             PrivateObjectStore.StoredObject stored = objectStore().put(objectRef, upload.content(), upload.mime());
             objectsToDelete.add(objectRef);
-            return stored;
+            FileMetadataEntity file = new FileMetadataEntity();
+            file.setOwnerAccountId(principal.accountId());
+            file.setObjectRef(stored.objectRef());
+            file.setObjectKey(stored.objectRef());
+            file.setObjectMime(stored.mime());
+            file.setObjectSizeBytes(stored.sizeBytes());
+            file.setObjectSha256(stored.sha256().toLowerCase(java.util.Locale.ROOT));
+            file.setLifecycleStatusCode("BOUND");
+            file.setCreatedAt(now);
+            file.setUpdatedAt(now);
+            file.setVersion(0L);
+            if (fileMetadataMapper.insert(file) != 1) {
+                throw ApiExceptions.dependencyUnavailable();
+            }
+            return new ResolvedMaterialObject(file.getId(), stored);
         }
         if (request.getObjectRef() == null || request.getObjectRef().isBlank()) {
             if (request.getStructuredFacts() == null || request.getStructuredFacts().isEmpty()) {
@@ -411,11 +440,40 @@ public class OrganizerCertificationServiceImpl implements com.zcx.service.organi
             }
             return null;
         }
-        if (!request.getObjectRef().matches("obj_[0-9a-f]{32}")) {
+        String objectRef = request.getObjectRef();
+        if (!objectRef.matches("obj_[0-9a-f]{32}")) {
             throw ApiExceptions.validation("材料对象引用格式无效。");
         }
+        if (materialMapper.countByOrganizerAndObjectRef(organizerRef, objectRef) > 0) {
+            FileMetadataEntity file = fileMetadataMapper.selectByObjectRef(objectRef);
+            if (file == null) {
+                throw ApiExceptions.businessPrecondition("FILE_SCOPE_DENIED");
+            }
+            return new ResolvedMaterialObject(file.getId(), headAndValidate(objectRef));
+        }
+        FileMetadataEntity ownedFile = fileMetadataMapper.selectOwnedAccessible(objectRef, principal.accountId());
+        if (ownedFile == null) {
+            throw ApiExceptions.businessPrecondition("FILE_SCOPE_DENIED");
+        }
+        PrivateObjectStore.StoredObject stored = headAndValidate(objectRef);
+        if (!Objects.equals(ownedFile.getObjectMime(), stored.mime())
+                || !Objects.equals(ownedFile.getObjectSizeBytes(), stored.sizeBytes())
+                || ownedFile.getObjectSha256() == null
+                || !ownedFile.getObjectSha256().equalsIgnoreCase(stored.sha256())) {
+            throw ApiExceptions.businessPrecondition("FILE_VALIDATION_FAILED");
+        }
+        long currentFileVersion = value(ownedFile.getVersion());
+        if (fileMetadataMapper.markBound(ownedFile.getId(), currentFileVersion, now) != 1) {
+            throw ApiExceptions.concurrencyConflict();
+        }
+        return new ResolvedMaterialObject(ownedFile.getId(), stored);
+    }
+
+    private record ResolvedMaterialObject(Long fileMetadataId, PrivateObjectStore.StoredObject object) {}
+
+    private PrivateObjectStore.StoredObject headAndValidate(String objectRef) {
         try {
-            PrivateObjectStore.StoredObject stored = objectStore().head(request.getObjectRef());
+            PrivateObjectStore.StoredObject stored = objectStore().head(objectRef);
             validateStored(stored);
             return stored;
         } catch (ObjectStoreException exception) {
@@ -433,7 +491,8 @@ public class OrganizerCertificationServiceImpl implements com.zcx.service.organi
                                                        OrganizerCertificationCase certificationCase,
                                                        SecurityPrincipal principal,
                                                        LocalDateTime now,
-                                                       PrivateObjectStore.StoredObject stored) {
+                                                       ResolvedMaterialObject resolved) {
+        PrivateObjectStore.StoredObject stored = resolved == null ? null : resolved.object();
         OrganizerCertificationMaterial material = new OrganizerCertificationMaterial();
         material.setMaterialRef(externalRefGenerator.generate("mat"));
         material.setCaseRef(certificationCase.getCaseRef());
@@ -446,6 +505,7 @@ public class OrganizerCertificationServiceImpl implements com.zcx.service.organi
         }
         material.setMaterialVersion(version);
         if (stored != null) {
+            material.setFileMetadataId(resolved.fileMetadataId());
             material.setObjectRef(stored.objectRef());
             material.setObjectSha256(stored.sha256());
             material.setObjectMime(stored.mime());
@@ -568,7 +628,7 @@ public class OrganizerCertificationServiceImpl implements com.zcx.service.organi
         current.setOrganizerRef(organizerRef);
         current.setCurrentEffectStatus("NOT_SUBMITTED");
         current.setVersion(0L);
-        current.setUpdatedAt(LocalDateTime.now());
+        current.setUpdatedAt(LocalDateTime.now(ZoneOffset.UTC));
         return current;
     }
 
@@ -620,7 +680,7 @@ public class OrganizerCertificationServiceImpl implements com.zcx.service.organi
     private String recordAudit(IdempotencyGuard.Decision idempotency, AuditEvent event) {
         requiredAuditService.record(event);
         AuditLog audit = auditLogMapper.selectRecentIdempotency(idempotency.scope(), idempotency.keyHash(),
-                LocalDateTime.now().minusDays(7));
+                LocalDateTime.now(ZoneOffset.UTC).minusDays(7));
         if (audit == null) {
             throw ApiExceptions.dependencyUnavailable();
         }
@@ -700,12 +760,12 @@ public class OrganizerCertificationServiceImpl implements com.zcx.service.organi
         }
     }
 
-    private void scheduleNotification(SecurityPrincipal principal, Long organizerId, String sourceEventKey,
-                                      String title, String summary) {
+    private void scheduleNotification(Long recipientAccountId, Long createdByAccountId, Long organizerId,
+                                      String sourceEventKey, String title, String summary) {
         postCommitSupportService.schedule(new PostCommitSupportService.CommittedEvent(
                 sourceEventKey,
-                List.of(new NoticeService.NotificationCommand(principal.accountId(), organizerId, null,
-                        sourceEventKey, "CERTIFICATION_STATUS_CHANGED", title, summary, principal.accountId())),
+                List.of(new NoticeService.NotificationCommand(recipientAccountId, organizerId, null,
+                        sourceEventKey, "CERTIFICATION_STATUS_CHANGED", title, summary, createdByAccountId)),
                 organizerId, null));
     }
 

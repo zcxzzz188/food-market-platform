@@ -60,6 +60,93 @@ paths:
         '200': {$ref: '#/components/responses/CurrentContext'}
         '401': {$ref: '#/components/responses/Unauthenticated'}
         '409': {$ref: '#/components/responses/ContextUnavailable'}
+  /me/password:
+    post:
+      tags: [IAM, AUDIT]
+      operationId: changeMyPassword
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {$ref: '#/components/schemas/ChangePasswordRequest'}}
+      responses:
+        '200': {$ref: '#/components/responses/PasswordChanged'}
+        '400': {$ref: '#/components/responses/ValidationFailed'}
+        '401': {$ref: '#/components/responses/AuthenticationFailed'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+  /admin/accounts:
+    post:
+      tags: [IAM, AUDIT]
+      operationId: createManagedAccount
+      parameters: [{$ref: '#/components/parameters/IdempotencyKey'}]
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {$ref: '#/components/schemas/CreateManagedAccountRequest'}}
+      responses:
+        '201': {$ref: '#/components/responses/ManagedAccountCreated'}
+        '400': {$ref: '#/components/responses/ValidationFailed'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/ForbiddenOrNotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+  /organizers/{organizerRef}/invitations:
+    parameters: [{$ref: '#/components/parameters/OrganizerRef'}]
+    get:
+      tags: [ORG-STAFF, TENANT]
+      operationId: listOrganizerInvitations
+      parameters:
+        - {$ref: '#/components/parameters/PageNum'}
+        - {$ref: '#/components/parameters/PageSize'}
+      responses:
+        '200': {$ref: '#/components/responses/InvitationList'}
+        '400': {$ref: '#/components/responses/ValidationFailed'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/ForbiddenOrNotFound'}
+    post:
+      tags: [ORG-STAFF, TENANT, AUDIT]
+      operationId: createOrganizerInvitation
+      parameters: [{$ref: '#/components/parameters/IdempotencyKey'}]
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {$ref: '#/components/schemas/CreateOrganizerInvitationRequest'}}
+      responses:
+        '201': {$ref: '#/components/responses/InvitationCreated'}
+        '400': {$ref: '#/components/responses/ValidationFailed'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/ForbiddenOrNotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+  /me/invitations:
+    get:
+      tags: [ORG-STAFF, TENANT]
+      operationId: listMyInvitations
+      parameters:
+        - {$ref: '#/components/parameters/PageNum'}
+        - {$ref: '#/components/parameters/PageSize'}
+      responses:
+        '200': {$ref: '#/components/responses/InvitationList'}
+        '400': {$ref: '#/components/responses/ValidationFailed'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+  /me/invitations/accept:
+    post:
+      tags: [ORG-STAFF, TENANT, AUDIT]
+      operationId: acceptMyOrganizerInvitation
+      parameters: [{$ref: '#/components/parameters/IdempotencyKey'}]
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {$ref: '#/components/schemas/AcceptOrganizerInvitationRequest'}}
+      responses:
+        '200': {$ref: '#/components/responses/InvitationView'}
+        '400': {$ref: '#/components/responses/ValidationFailed'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/ForbiddenOrNotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/InvitationPreconditionFailed'}
   /organizers/{organizerRef}/members:
     parameters: [{$ref: '#/components/parameters/OrganizerRef'}]
     get:
@@ -230,10 +317,94 @@ paths:
         - {$ref: '#/components/parameters/PageNum'}
         - {$ref: '#/components/parameters/PageSize'}
         - {name: unread, in: query, schema: {type: boolean}}
+        - {name: reachState, in: query, schema: {type: string}}
+        - {name: followupStatus, in: query, schema: {type: string}}
       responses:
         '200': {$ref: '#/components/responses/NotificationList'}
         '400': {$ref: '#/components/responses/ValidationFailed'}
         '401': {$ref: '#/components/responses/Unauthenticated'}
+  /me/notifications/{notificationRef}/read:
+    parameters: [{$ref: '#/components/parameters/NotificationRef'}]
+    post:
+      tags: [NOTICE, TENANT]
+      operationId: markNotificationRead
+      responses:
+        '200': {$ref: '#/components/responses/NotificationView'}
+        '400': {$ref: '#/components/responses/ValidationFailed'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '404': {$ref: '#/components/responses/ForbiddenOrNotFound'}
+  /me/notifications/{notificationRef}/confirm:
+    parameters: [{$ref: '#/components/parameters/NotificationRef'}]
+    post:
+      tags: [NOTICE, TENANT, AUDIT]
+      operationId: confirmNotification
+      requestBody:
+        required: false
+        content:
+          application/json: {schema: {$ref: '#/components/schemas/NotificationConfirmRequest'}}
+      responses:
+        '200': {$ref: '#/components/responses/NotificationView'}
+        '400': {$ref: '#/components/responses/ValidationFailed'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '404': {$ref: '#/components/responses/ForbiddenOrNotFound'}
+  /me/contact-settings:
+    get:
+      tags: [NOTICE, AUTH]
+      operationId: getMyContactSettings
+      responses:
+        '200': {$ref: '#/components/responses/ContactSettingsView'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+    post:
+      tags: [NOTICE, AUTH, AUDIT]
+      operationId: updateMyContactSettings
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {$ref: '#/components/schemas/ContactSettingsRequest'}}
+      responses:
+        '200': {$ref: '#/components/responses/ContactSettingsView'}
+        '400': {$ref: '#/components/responses/ValidationFailed'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+  /notifications/followups:
+    get:
+      tags: [NOTICE, TENANT]
+      operationId: listNotificationFollowups
+      parameters:
+        - {$ref: '#/components/parameters/PageNum'}
+        - {$ref: '#/components/parameters/PageSize'}
+        - {name: unread, in: query, schema: {type: boolean}}
+        - {name: reachState, in: query, schema: {type: string}}
+        - {name: followupStatus, in: query, schema: {type: string}}
+      responses:
+        '200': {$ref: '#/components/responses/NotificationList'}
+        '400': {$ref: '#/components/responses/ValidationFailed'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+  /notifications/{notificationRef}/retry-email:
+    parameters: [{$ref: '#/components/parameters/NotificationRef'}]
+    post:
+      tags: [NOTICE, TENANT, AUDIT]
+      operationId: retryNotificationEmail
+      responses:
+        '200': {$ref: '#/components/responses/NotificationView'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/ForbiddenOrNotFound'}
+  /notifications/{notificationRef}/followup:
+    parameters: [{$ref: '#/components/parameters/NotificationRef'}]
+    post:
+      tags: [NOTICE, TENANT, AUDIT]
+      operationId: recordNotificationFollowup
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {$ref: '#/components/schemas/NotificationFollowupRequest'}}
+      responses:
+        '200': {$ref: '#/components/responses/NotificationView'}
+        '400': {$ref: '#/components/responses/ValidationFailed'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/ForbiddenOrNotFound'}
   /me/todos:
     get:
       tags: [NOTICE, TENANT]
@@ -279,6 +450,7 @@ components:
     MemberRef: {name: memberRef, in: path, required: true, schema: {$ref: '#/components/schemas/ExternalRef'}}
     AuthorizationRef: {name: authorizationRef, in: path, required: true, schema: {$ref: '#/components/schemas/ExternalRef'}}
     AssignmentRef: {name: assignmentRef, in: path, required: true, schema: {$ref: '#/components/schemas/ExternalRef'}}
+    NotificationRef: {name: notificationRef, in: path, required: true, schema: {$ref: '#/components/schemas/ExternalRef'}}
     TodoRef: {name: todoRef, in: path, required: true, schema: {$ref: '#/components/schemas/ExternalRef'}}
     PageNum: {name: pageNum, in: query, schema: {type: integer, minimum: 1, default: 1}}
     PageSize: {name: pageSize, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 10}}
@@ -324,7 +496,7 @@ components:
         context: {$ref: '#/components/schemas/CurrentContext'}
     CurrentContext:
       type: object
-      required: [accountRef, role, scopeConfirmed]
+      required: [accountRef, role, scopeConfirmed, passwordChangeRequired]
       additionalProperties: false
       properties:
         accountRef: {$ref: '#/components/schemas/ExternalRef'}
@@ -333,6 +505,95 @@ components:
         market: {oneOf: [{$ref: '#/components/schemas/ResourceRef'}, {type: 'null'}]}
         currentReviewerAssignment: {oneOf: [{$ref: '#/components/schemas/ResourceRef'}, {type: 'null'}]}
         scopeConfirmed: {type: boolean}
+        merchantRef: {type: [string, 'null']}
+        passwordChangeRequired: {type: boolean}
+    ChangePasswordRequest:
+      type: object
+      required: [currentPassword, newPassword]
+      additionalProperties: false
+      properties:
+        accountRef: {type: [string, 'null'], pattern: '^acct_[0-9a-f]{32}$'}
+        currentPassword: {type: string, minLength: 1, maxLength: 256, writeOnly: true}
+        newPassword: {type: string, minLength: 8, maxLength: 72, writeOnly: true, description: '按 UTF-8 编码不超过 72 字节'}
+    CreateManagedAccountRequest:
+      type: object
+      required: [loginIdentifier, initialPassword, roleCode]
+      additionalProperties: false
+      properties:
+        loginIdentifier: {type: string, minLength: 3, maxLength: 64}
+        initialPassword: {type: string, minLength: 8, maxLength: 72, writeOnly: true, description: '按 UTF-8 编码不超过 72 字节'}
+        roleCode: {type: string, enum: [PLATFORM_CERT_REVIEWER, ORGANIZER_ADMIN, ORGANIZER_STAFF, FOOD_MERCHANT]}
+        organizerRef: {type: [string, 'null'], pattern: '^org_[0-9a-f]{32}$'}
+    CreateOrganizerInvitationRequest:
+      type: object
+      required: [targetLoginIdentifier]
+      additionalProperties: false
+      properties:
+        targetLoginIdentifier: {type: string, minLength: 1, maxLength: 255}
+        expiresInSeconds: {type: [integer, 'null'], format: int64, minimum: 1, maximum: 604800}
+    AcceptOrganizerInvitationRequest:
+      type: object
+      required: [inviteCode]
+      additionalProperties: false
+      properties:
+        inviteCode: {type: string, pattern: '^invc_[0-9a-f]{32}$'}
+        invitationRef: {type: [string, 'null'], pattern: '^inv_[0-9a-f]{32}$'}
+    PasswordChangedVO:
+      type: object
+      required: [accountRef, passwordUpdatedAt, sessionsRevoked]
+      properties:
+        accountRef: {$ref: '#/components/schemas/ExternalRef'}
+        passwordUpdatedAt: {type: string, format: date-time}
+        sessionsRevoked: {type: boolean}
+    ManagedAccountVO:
+      type: object
+      required: [accountRef, loginIdentifier, roleCode, accountStatus, mustChangePassword, createdAt]
+      properties:
+        accountRef: {$ref: '#/components/schemas/ExternalRef'}
+        loginIdentifier: {type: string}
+        roleCode: {$ref: '#/components/schemas/RoleCode'}
+        accountStatus: {type: string}
+        organizerRef: {type: [string, 'null']}
+        memberRef: {type: [string, 'null']}
+        mustChangePassword: {type: boolean}
+        createdAt: {type: string, format: date-time}
+    InvitationVO:
+      type: object
+      required: [invitationRef, organizerRef, organizerDisplayName, targetAccountRef, targetLoginIdentifier, status, expiresAt, createdAt]
+      properties:
+        invitationRef: {$ref: '#/components/schemas/ExternalRef'}
+        organizerRef: {$ref: '#/components/schemas/ExternalRef'}
+        organizerDisplayName: {type: string}
+        targetAccountRef: {$ref: '#/components/schemas/ExternalRef'}
+        targetLoginIdentifier: {type: string}
+        status: {type: string, enum: [PENDING, ACCEPTED, EXPIRED]}
+        expiresAt: {type: string, format: date-time}
+        acceptedAt: {type: [string, 'null'], format: date-time}
+        memberRef: {type: [string, 'null']}
+        createdAt: {type: string, format: date-time}
+    InvitationCreatedVO:
+      type: object
+      required: [invitationRef, organizerRef, organizerDisplayName, targetAccountRef, targetLoginIdentifier, status, expiresAt, createdAt]
+      properties:
+        invitationRef: {$ref: '#/components/schemas/ExternalRef'}
+        organizerRef: {$ref: '#/components/schemas/ExternalRef'}
+        organizerDisplayName: {type: string}
+        targetAccountRef: {$ref: '#/components/schemas/ExternalRef'}
+        targetLoginIdentifier: {type: string}
+        status: {type: string, enum: [PENDING, ACCEPTED, EXPIRED]}
+        expiresAt: {type: string, format: date-time}
+        createdAt: {type: string, format: date-time}
+        inviteCode: {type: [string, 'null']}
+    InvitationListVO:
+      type: object
+      additionalProperties: false
+      required: [records, total, pageNum, pageSize, pages]
+      properties:
+        records: {type: array, items: {$ref: '#/components/schemas/InvitationVO'}}
+        total: {type: integer, format: int64, minimum: 0}
+        pageNum: {type: integer, minimum: 1}
+        pageSize: {type: integer, minimum: 1, maximum: 100}
+        pages: {type: integer, minimum: 0}
     GrantMemberRequest:
       type: object
       required: [accountRef, effectiveAt]
@@ -407,9 +668,51 @@ components:
         endedAt: {type: [string, 'null'], format: date-time}
         current: {type: boolean}
         version: {type: integer, format: int64}
+    NotificationConfirmRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        confirmNote: {type: [string, 'null'], maxLength: 500}
+    NotificationFollowupRequest:
+      type: object
+      required: [channelCode, followupNote]
+      additionalProperties: false
+      properties:
+        channelCode: {type: string, enum: [MANUAL_CONTACT, TASK_CARD_FORWARDED]}
+        followupNote: {type: string, minLength: 1, maxLength: 500}
+    ContactSettingsRequest:
+      type: object
+      required: [emailNotificationEnabled]
+      additionalProperties: false
+      properties:
+        contactEmail: {type: [string, 'null'], maxLength: 255}
+        emailNotificationEnabled: {type: boolean}
+    ContactSettings:
+      type: object
+      required: [accountRef, emailNotificationEnabled, smtpConfigured, smsWechatStatusNotice]
+      properties:
+        accountRef: {$ref: '#/components/schemas/ExternalRef'}
+        contactEmail: {type: [string, 'null'], maxLength: 255}
+        emailNotificationEnabled: {type: boolean}
+        smtpConfigured: {type: boolean}
+        smsWechatStatusNotice: {type: string}
+    NotificationChannelDelivery:
+      type: object
+      required: [deliveryRef, channelCode, statusCode, attemptCount, sentAt]
+      properties:
+        deliveryRef: {$ref: '#/components/schemas/ExternalRef'}
+        channelCode: {type: string, enum: [IN_APP, EMAIL]}
+        statusCode: {type: string, enum: [SENT, DELIVERED, FAILED]}
+        recipientAddress: {type: [string, 'null']}
+        attemptCount: {type: integer, minimum: 1}
+        providerResponse: {type: [string, 'null']}
+        failureCode: {type: [string, 'null']}
+        failureReason: {type: [string, 'null']}
+        sentAt: {type: string, format: date-time}
+        deliveredAt: {type: [string, 'null'], format: date-time}
     Notification:
       type: object
-      required: [notificationRef, typeCode, title, availableAt]
+      required: [notificationRef, typeCode, title, availableAt, reachStateCode, dueSoon, overdue, followupStatusCode, channels]
       properties:
         notificationRef: {$ref: '#/components/schemas/ExternalRef'}
         typeCode: {$ref: '#/components/schemas/ScopeCode'}
@@ -418,6 +721,23 @@ components:
         target: {oneOf: [{$ref: '#/components/schemas/ResourceRef'}, {type: 'null'}]}
         availableAt: {type: string, format: date-time}
         readAt: {type: [string, 'null'], format: date-time}
+        reachStateCode: {type: string, enum: [SENT, DELIVERED, READ, CONFIRMED, FAILED]}
+        sentAt: {type: [string, 'null'], format: date-time}
+        deliveredAt: {type: [string, 'null'], format: date-time}
+        confirmedAt: {type: [string, 'null'], format: date-time}
+        confirmNote: {type: [string, 'null'], maxLength: 500}
+        actionPath: {type: [string, 'null'], maxLength: 255}
+        dueAt: {type: [string, 'null'], format: date-time}
+        dueSoon: {type: boolean}
+        overdue: {type: boolean}
+        followupStatusCode: {type: string, enum: [NONE, PENDING, RESOLVED]}
+        followupChannelCode: {type: [string, 'null']}
+        followupNote: {type: [string, 'null'], maxLength: 500}
+        followupAt: {type: [string, 'null'], format: date-time}
+        recipientAccountRef: {type: [string, 'null']}
+        recipientLoginIdentifier: {type: [string, 'null']}
+        taskCardText: {type: [string, 'null']}
+        channels: {type: array, items: {$ref: '#/components/schemas/NotificationChannelDelivery'}}
     TodoItem:
       type: object
       required: [todoRef, typeCode, state, title, version]
@@ -441,6 +761,7 @@ components:
         actorRole: {type: [string, 'null']}
         reasonCode: {type: [string, 'null']}
         occurredAt: {type: string, format: date-time}
+        version: {type: [integer, 'null'], format: int64}
     Error:
       type: object
       additionalProperties: false
@@ -509,6 +830,16 @@ components:
       additionalProperties: false
       required: [code, msg, data]
       properties: {code: {type: integer, const: 200}, msg: {type: string}, data: {$ref: '#/components/schemas/NotificationListVO'}}
+    NotificationResponse:
+      type: object
+      additionalProperties: false
+      required: [code, msg, data]
+      properties: {code: {type: integer, const: 200}, msg: {type: string}, data: {$ref: '#/components/schemas/Notification'}}
+    ContactSettingsResponse:
+      type: object
+      additionalProperties: false
+      required: [code, msg, data]
+      properties: {code: {type: integer, const: 200}, msg: {type: string}, data: {$ref: '#/components/schemas/ContactSettings'}}
     TodoResponse:
       type: object
       additionalProperties: false
@@ -544,6 +875,31 @@ components:
       additionalProperties: false
       required: [code, msg, data]
       properties: {code: {type: integer, const: 200}, msg: {type: string}, data: {$ref: '#/components/schemas/HistoryListVO'}}
+    PasswordChangedResponse:
+      type: object
+      additionalProperties: false
+      required: [code, msg, data]
+      properties: {code: {type: integer, const: 200}, msg: {type: string}, data: {$ref: '#/components/schemas/PasswordChangedVO'}}
+    ManagedAccountResponse:
+      type: object
+      additionalProperties: false
+      required: [code, msg, data]
+      properties: {code: {type: integer, const: 200}, msg: {type: string}, data: {$ref: '#/components/schemas/ManagedAccountVO'}}
+    InvitationCreatedResponse:
+      type: object
+      additionalProperties: false
+      required: [code, msg, data]
+      properties: {code: {type: integer, const: 200}, msg: {type: string}, data: {$ref: '#/components/schemas/InvitationCreatedVO'}}
+    InvitationViewResponse:
+      type: object
+      additionalProperties: false
+      required: [code, msg, data]
+      properties: {code: {type: integer, const: 200}, msg: {type: string}, data: {$ref: '#/components/schemas/InvitationVO'}}
+    InvitationListResponse:
+      type: object
+      additionalProperties: false
+      required: [code, msg, data]
+      properties: {code: {type: integer, const: 200}, msg: {type: string}, data: {$ref: '#/components/schemas/InvitationListVO'}}
   responses:
     LoginSucceeded: {description: 登录成功，Access 在 JSON，Refresh/CSRF 通过 Set-Cookie 返回, headers: {X-Request-Id: {$ref: '#/components/headers/RequestId'}}, content: {application/json: {schema: {$ref: '#/components/schemas/LoginResponse'}}}}
     TokenRefreshed: {description: Refresh 已轮换，新的 Refresh 通过 Set-Cookie 返回, headers: {X-Request-Id: {$ref: '#/components/headers/RequestId'}}, content: {application/json: {schema: {$ref: '#/components/schemas/RefreshResponse'}}}}
@@ -555,6 +911,8 @@ components:
     AuthorizationView: {description: 撤回后的活动授权视图, headers: {X-Request-Id: {$ref: '#/components/headers/RequestId'}, Idempotency-Replayed: {$ref: '#/components/headers/IdempotencyReplayed'}}, content: {application/json: {schema: {$ref: '#/components/schemas/AuthorizationResponse'}}}}
     ReviewerCreated: {description: 当前活动责任已指定, headers: {X-Request-Id: {$ref: '#/components/headers/RequestId'}, Idempotency-Replayed: {$ref: '#/components/headers/IdempotencyReplayed'}}, content: {application/json: {schema: {$ref: '#/components/schemas/ReviewerResponse'}}}}
     NotificationList: {description: 当前账户可见通知列表, headers: {X-Request-Id: {$ref: '#/components/headers/RequestId'}}, content: {application/json: {schema: {$ref: '#/components/schemas/NotificationListResponse'}}}}
+    NotificationView: {description: 已更新状态的通知视图, headers: {X-Request-Id: {$ref: '#/components/headers/RequestId'}}, content: {application/json: {schema: {$ref: '#/components/schemas/NotificationResponse'}}}}
+    ContactSettingsView: {description: 当前账户联系邮箱与触达渠道配置, headers: {X-Request-Id: {$ref: '#/components/headers/RequestId'}}, content: {application/json: {schema: {$ref: '#/components/schemas/ContactSettingsResponse'}}}}
     TodoList: {description: 当前账户可见待办列表, headers: {X-Request-Id: {$ref: '#/components/headers/RequestId'}}, content: {application/json: {schema: {$ref: '#/components/schemas/TodoListResponse'}}}}
     TodoView: {description: 待办处理标记已更新, headers: {X-Request-Id: {$ref: '#/components/headers/RequestId'}}, content: {application/json: {schema: {$ref: '#/components/schemas/TodoResponse'}}}}
     HistoryList: {description: 资源限定历史列表, headers: {X-Request-Id: {$ref: '#/components/headers/RequestId'}}, content: {application/json: {schema: {$ref: '#/components/schemas/HistoryListResponse'}}}}
@@ -569,3 +927,9 @@ components:
     RequiredTodoUnavailable: {description: 关键责任待办无法与业务事实同事务落库, headers: {X-Request-Id: {$ref: '#/components/headers/RequestId'}}, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
     ReviewerNotAuthorized: {description: 被指定人员不是当前有效授权成员, headers: {X-Request-Id: {$ref: '#/components/headers/RequestId'}}, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
     ContextUnavailable: {description: 当前范围缺失或歧义, headers: {X-Request-Id: {$ref: '#/components/headers/RequestId'}}, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+    PasswordChanged: {description: 密码已更新且该账号活跃会话已撤销, headers: {X-Request-Id: {$ref: '#/components/headers/RequestId'}}, content: {application/json: {schema: {$ref: '#/components/schemas/PasswordChangedResponse'}}}}
+    ManagedAccountCreated: {description: 受控账号已创建且首次登录须改密, headers: {X-Request-Id: {$ref: '#/components/headers/RequestId'}, Idempotency-Replayed: {$ref: '#/components/headers/IdempotencyReplayed'}}, content: {application/json: {schema: {$ref: '#/components/schemas/ManagedAccountResponse'}}}}
+    InvitationCreated: {description: 成员邀请已签发并一次性返回邀请码, headers: {X-Request-Id: {$ref: '#/components/headers/RequestId'}, Idempotency-Replayed: {$ref: '#/components/headers/IdempotencyReplayed'}}, content: {application/json: {schema: {$ref: '#/components/schemas/InvitationCreatedResponse'}}}}
+    InvitationView: {description: 成员邀请已接受, headers: {X-Request-Id: {$ref: '#/components/headers/RequestId'}, Idempotency-Replayed: {$ref: '#/components/headers/IdempotencyReplayed'}}, content: {application/json: {schema: {$ref: '#/components/schemas/InvitationViewResponse'}}}}
+    InvitationList: {description: 可见组织成员邀请分页列表, headers: {X-Request-Id: {$ref: '#/components/headers/RequestId'}}, content: {application/json: {schema: {$ref: '#/components/schemas/InvitationListResponse'}}}}
+    InvitationPreconditionFailed: {description: 邀请已过期或已被使用, headers: {X-Request-Id: {$ref: '#/components/headers/RequestId'}}, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}

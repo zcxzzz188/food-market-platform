@@ -10,6 +10,7 @@ import com.zcx.domain.entity.audit.AuditLog;
 import com.zcx.domain.entity.organization.Organizer;
 import com.zcx.domain.entity.organization.OrganizerCertificationMaterial;
 import com.zcx.mapper.audit.AuditLogMapper;
+import com.zcx.mapper.file.FileMetadataMapper;
 import com.zcx.mapper.organization.OrganizerCertificationCaseMapper;
 import com.zcx.mapper.organization.OrganizerCertificationCurrentMapper;
 import com.zcx.mapper.organization.OrganizerCertificationHistoryMapper;
@@ -102,10 +103,11 @@ class OrganizerCertificationMaterialPathTest {
         objectStoreProvider = storeProvider;
         when(objectStoreProvider.getIfAvailable()).thenReturn(objectStore);
         RequiredAuditService requiredAuditService = new RequiredAuditServiceImpl(
-                auditLogMapper, new ExternalRefGenerator());
+                auditLogMapper, new ExternalRefGenerator(), mock(com.zcx.mapper.audit.IdempotencyRecordMapper.class));
         service = new OrganizerCertificationServiceImpl(scopeGuard, organizerMapper, currentMapper, caseMapper,
-                materialMapper, historyMapper, idempotencyGuard, requiredAuditService, auditLogMapper, todoService,
-                postCommitSupportService, new ExternalRefGenerator(), new ObjectMapper(), objectStoreProvider);
+                materialMapper, historyMapper, mock(FileMetadataMapper.class), idempotencyGuard, requiredAuditService,
+                auditLogMapper, todoService, postCommitSupportService, new ExternalRefGenerator(), new ObjectMapper(),
+                objectStoreProvider);
         @SuppressWarnings("unchecked")
         ObjectProvider<com.zcx.service.organization.OrganizerCertificationService> provider =
                 (ObjectProvider<com.zcx.service.organization.OrganizerCertificationService>) mock(ObjectProvider.class);
@@ -149,6 +151,7 @@ class OrganizerCertificationMaterialPathTest {
         ResponseEntity<InputStreamResource> response = controller.material(PRINCIPAL, ORGANIZER_REF, MATERIAL_REF);
 
         assertEquals(200, response.getStatusCode().value());
+        assertEquals("no-store", response.getHeaders().getFirst("Cache-Control"));
         try (InputStream input = response.getBody().getInputStream()) {
             assertArrayEquals(content, input.readAllBytes());
         }
@@ -191,10 +194,10 @@ class OrganizerCertificationMaterialPathTest {
 
     @Test
     void authorizedMaterialPathReadsSyntheticObjectFromRealMinioWhenConfigured() throws IOException {
-        String endpoint = System.getProperty("review.minio.endpoint", "");
-        String bucket = System.getProperty("review.minio.bucket", "");
-        String accessKey = System.getProperty("review.minio.access-key", "");
-        String secretKey = System.getProperty("review.minio.secret-key", "");
+        String endpoint = System.getProperty("review.minio.endpoint", System.getenv().getOrDefault("APP_OBJECT_STORAGE_ENDPOINT", ""));
+        String bucket = System.getProperty("review.minio.bucket", System.getenv().getOrDefault("APP_OBJECT_STORAGE_BUCKET", ""));
+        String accessKey = System.getProperty("review.minio.access-key", System.getenv().getOrDefault("APP_OBJECT_STORAGE_ACCESS_KEY", ""));
+        String secretKey = System.getProperty("review.minio.secret-key", System.getenv().getOrDefault("APP_OBJECT_STORAGE_SECRET_KEY", ""));
         String region = System.getProperty("review.minio.region", "us-east-1");
         Assumptions.assumeTrue(!endpoint.isBlank() && !bucket.isBlank()
                 && !accessKey.isBlank() && !secretKey.isBlank(),

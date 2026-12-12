@@ -4,7 +4,7 @@ info:
   version: 1.0.0
   description: 商户准入、资质核验、人工复核与 AI 辅助结果接口。AI 结果不直接形成最终认证结论。
 servers:
-  - url: /
+  - url: /api/v1
 tags:
   - name: MerchantCertification
     description: 商户准入与认证流程
@@ -13,7 +13,313 @@ tags:
 security:
   - bearerAuth: []
 paths:
-  /api/v1/merchants/registrations:
+  /merchants:
+    get:
+      tags: [MerchantCertification]
+      operationId: listMerchants
+      summary: Query merchant list visible to current role
+      parameters:
+      - name: pageNum
+        in: query
+        schema: { type: integer, minimum: 1, default: 1 }
+      - name: pageSize
+        in: query
+        schema: { type: integer, minimum: 1, maximum: 100, default: 10 }
+      - name: registrationStatusCode
+        in: query
+        schema: { type: string }
+      - name: processStatusCode
+        in: query
+        schema: { type: string }
+      - name: merchantTypeCode
+        in: query
+        schema: { type: string, enum: [FIXED_FOOD_MERCHANT, FOOD_STALL] }
+      - name: sortBy
+        in: query
+        schema: { type: string, enum: [CREATED_ASC, CREATED_DESC, UPDATED_DESC] }
+      responses:
+        '200':
+          description: Success
+          headers:
+            X-Request-Id: {$ref: '#/components/headers/RequestId'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MerchantListResult'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+  /merchants/onboarding/ocr-prefill:
+    post:
+      tags: [MerchantCertification]
+      operationId: ocrPrefillMerchantOnboarding
+      summary: Run controlled OCR prefill for uploaded merchant onboarding certificate
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/OnboardingOcrPrefillRequest'}
+      responses:
+        '200':
+          description: Prefill result returned
+          headers:
+            X-Request-Id: {$ref: '#/components/headers/RequestId'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/OnboardingOcrPrefillResult'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '422': {$ref: '#/components/responses/UnprocessableEntity'}
+  /merchants/onboarding/submissions:
+    post:
+      tags: [MerchantCertification]
+      operationId: submitMerchantOnboarding
+      summary: One-stop merchant onboarding or single-stage correction submission
+      parameters:
+      - {$ref: '#/components/parameters/IdempotencyKey'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/MerchantOnboardingSubmitRequest'}
+      responses:
+        '202':
+          description: Onboarding submission accepted
+          headers:
+            X-Request-Id: {$ref: '#/components/headers/RequestId'}
+            Idempotency-Replayed: {$ref: '#/components/headers/IdempotencyReplayed'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MerchantOnboardingSubmitResult'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/UnprocessableEntity'}
+  /merchants/{merchantRef}/review-workbench:
+    get:
+      tags: [MerchantCertification]
+      operationId: getMerchantReviewWorkbench
+      summary: Read aggregated merchant review workbench for reviewer or read-only admin
+      parameters:
+      - {$ref: '#/components/parameters/MerchantRef'}
+      responses:
+        '200':
+          description: Success
+          headers:
+            X-Request-Id: {$ref: '#/components/headers/RequestId'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ReviewWorkbenchResult'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+  /merchants/{merchantRef}/review-workbench/decisions:
+    post:
+      tags: [MerchantCertification]
+      operationId: decideMerchantReviewWorkbench
+      summary: Reviewer submits parallel subject and qualification review decisions in one page
+      parameters:
+      - {$ref: '#/components/parameters/MerchantRef'}
+      - {$ref: '#/components/parameters/IdempotencyKey'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/WorkbenchReviewDecisionRequest'}
+      responses:
+        '200':
+          description: Decisions recorded
+          headers:
+            X-Request-Id: {$ref: '#/components/headers/RequestId'}
+            Idempotency-Replayed: {$ref: '#/components/headers/IdempotencyReplayed'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CertificationStatusResult'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/UnprocessableEntity'}
+  /merchants/{merchantRef}/review-workbench/assign:
+    post:
+      tags: [MerchantCertification]
+      operationId: assignMerchantReviewWorkbench
+      summary: Claim or reassign pending certification review tasks for a merchant
+      parameters:
+      - {$ref: '#/components/parameters/MerchantRef'}
+      - {$ref: '#/components/parameters/IdempotencyKey'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/WorkbenchAssignRequest'}
+      responses:
+        '200':
+          description: Assignment recorded
+          headers:
+            X-Request-Id: {$ref: '#/components/headers/RequestId'}
+            Idempotency-Replayed: {$ref: '#/components/headers/IdempotencyReplayed'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/WorkbenchAssignResult'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/UnprocessableEntity'}
+  /merchants/{merchantRef}/review-workbench/report-dispute:
+    post:
+      tags: [MerchantCertification]
+      operationId: reportMerchantReviewDispute
+      summary: Reviewer escalates suspected ownership or merchant type dispute to platform administrator
+      parameters:
+      - {$ref: '#/components/parameters/MerchantRef'}
+      - {$ref: '#/components/parameters/IdempotencyKey'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/WorkbenchReportDisputeRequest'}
+      responses:
+        '200':
+          description: Dispute escalated to platform administrator
+          headers:
+            X-Request-Id: {$ref: '#/components/headers/RequestId'}
+            Idempotency-Replayed: {$ref: '#/components/headers/IdempotencyReplayed'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MerchantRegistrationResult'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+  /merchants/certification-todos/handover:
+    post:
+      tags: [MerchantCertification]
+      operationId: handoverMerchantCertificationTodos
+      summary: Platform administrator explicitly hands over legacy pending certification todos to active reviewer
+      parameters:
+      - {$ref: '#/components/parameters/IdempotencyKey'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/MerchantTodoHandoverRequest'}
+      responses:
+        '200':
+          description: Handover completed
+          headers:
+            X-Request-Id: {$ref: '#/components/headers/RequestId'}
+            Idempotency-Replayed: {$ref: '#/components/headers/IdempotencyReplayed'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MerchantTodoHandoverResult'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/UnprocessableEntity'}
+  /merchants/{merchantRef}/certifications/files/{fileRef}:
+    get:
+      tags: [MerchantCertification]
+      operationId: readMerchantCertificationFile
+      summary: Read authorized merchant certification material original file
+      parameters:
+      - {$ref: '#/components/parameters/MerchantRef'}
+      - name: fileRef
+        in: path
+        required: true
+        schema: { type: string, pattern: '^obj_[0-9a-f]{32}$' }
+      responses:
+        '200':
+          description: 受审计原件流，不缓存
+          headers:
+            X-Request-Id: {$ref: '#/components/headers/RequestId'}
+          content:
+            application/pdf:
+              schema: { type: string, format: binary }
+            image/png:
+              schema: { type: string, format: binary }
+            image/jpeg:
+              schema: { type: string, format: binary }
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
+  /merchants/{merchantRef}/certifications/current:
+    get:
+      tags: [MerchantCertification]
+      operationId: currentMerchantCertifications
+      summary: Query current subject and qualification separately
+      parameters:
+      - {$ref: '#/components/parameters/MerchantRef'}
+      responses:
+        '200':
+          description: Success
+          headers:
+            X-Request-Id: {$ref: '#/components/headers/RequestId'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CertificationStatusResult'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '422': {$ref: '#/components/responses/UnprocessableEntity'}
+  /merchants/{merchantRef}/certification-summary:
+    get:
+      tags: [MerchantCertification]
+      operationId: merchantCertificationSummary
+      summary: Read minimum effective certification summaries
+      parameters:
+      - {$ref: '#/components/parameters/MerchantRef'}
+      responses:
+        '200':
+          description: Success
+          headers:
+            X-Request-Id: {$ref: '#/components/headers/RequestId'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CertificationSummaryResult'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '422': {$ref: '#/components/responses/UnprocessableEntity'}
+  /merchants/{merchantRef}/registration-completion:
+    post:
+      tags: [MerchantCertification]
+      operationId: completeMerchantRegistration
+      summary: Platform administrator confirms registration completion
+      parameters:
+      - {$ref: '#/components/parameters/MerchantRef'}
+      - {$ref: '#/components/parameters/IdempotencyKey'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/RegistrationCompletionRequest'}
+      responses:
+        '200':
+          description: Success
+          headers:
+            X-Request-Id: {$ref: '#/components/headers/RequestId'}
+            Idempotency-Replayed: {$ref: '#/components/headers/IdempotencyReplayed'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MerchantRegistrationResult'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '422': {$ref: '#/components/responses/UnprocessableEntity'}
+  /merchants/registrations:
     post:
       tags: [MerchantCertification]
       operationId: registerMerchant
@@ -40,7 +346,7 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '409': { $ref: '#/components/responses/Conflict' }
-  /api/v1/merchants/{merchantRef}/profile-correction-requests:
+  /merchants/{merchantRef}/profile-correction-requests:
     post:
       tags: [MerchantCertification]
       operationId: requestMerchantProfileCorrection
@@ -66,7 +372,7 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
-  /api/v1/merchants/{merchantRef}/subject-certifications/submissions:
+  /merchants/{merchantRef}/subject-certifications/submissions:
     post:
       tags: [MerchantCertification]
       operationId: submitSubjectCertification
@@ -93,7 +399,7 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '409': { $ref: '#/components/responses/Conflict' }
         '422': { $ref: '#/components/responses/UnprocessableEntity' }
-  /api/v1/merchants/{merchantRef}/qualification-certifications/submissions:
+  /merchants/{merchantRef}/qualification-certifications/submissions:
     post:
       tags: [MerchantCertification]
       operationId: submitQualificationCertification
@@ -120,7 +426,7 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '409': { $ref: '#/components/responses/Conflict' }
         '422': { $ref: '#/components/responses/UnprocessableEntity' }
-  /api/v1/certification-submissions/{submissionRef}/ai-tasks:
+  /certification-submissions/{submissionRef}/ai-tasks:
     post:
       tags: [MerchantCertification]
       operationId: createCertificationAiTask
@@ -147,7 +453,7 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '503': { $ref: '#/components/responses/ServiceUnavailable' }
-  /api/v1/ai-tasks/{taskRef}:
+  /ai-tasks/{taskRef}:
     get:
       tags: [MerchantCertification]
       operationId: getCertificationAiTask
@@ -165,7 +471,7 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
-  /api/v1/certification-submissions/{submissionRef}/reviews:
+  /certification-submissions/{submissionRef}/reviews:
     post:
       tags: [MerchantCertification]
       operationId: reviewCertification
@@ -193,7 +499,7 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
         '422': { $ref: '#/components/responses/UnprocessableEntity' }
-  /api/v1/certification-submissions/{submissionRef}/rectification-requests:
+  /certification-submissions/{submissionRef}/rectification-requests:
     post:
       tags: [MerchantCertification]
       operationId: requestCertificationRectification
@@ -220,7 +526,7 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
-  /api/v1/ai-tasks/{taskRef}/assistance-corrections:
+  /ai-tasks/{taskRef}/assistance-corrections:
     post:
       tags: [MerchantCertification]
       operationId: correctCertificationAiAssistance
@@ -247,7 +553,7 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
-  /api/v1/files/upload-intents:
+  /files/upload-intents:
     post:
       tags: [FileSupport]
       operationId: createFileUploadIntent
@@ -272,7 +578,7 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '422': { $ref: '#/components/responses/UnprocessableEntity' }
-  /api/v1/files/{fileRef}/complete:
+  /files/{fileRef}/complete:
     post:
       tags: [FileSupport]
       operationId: completeFileUpload
@@ -398,20 +704,22 @@ components:
       properties:
         expectedVersion: { type: integer, format: int64, minimum: 0 }
         processKindCode: { type: string, enum: [FIRST, CORRECTION, NORMAL_UPDATE, REAUTHENTICATION] }
+        agencyProofRequired: { type: boolean, description: Required for subject submissions; agency proof applicability is explicitly declared. }
         correctionNote: { type: string, maxLength: 1000 }
         materials:
           type: array
           minItems: 1
+          maxItems: 20
           items: { $ref: '#/components/schemas/CertificationMaterial' }
     CertificationMaterial:
       type: object
-      required: [materialCode, fileRefs]
+      required: [materialCode]
       properties:
         materialCode: { type: string, minLength: 1, maxLength: 64 }
-        materialVersion: { type: integer, format: int64, minimum: 0 }
+        materialVersion: { type: integer, format: int64, minimum: 1 }
         fileRefs:
           type: array
-          minItems: 1
+          maxItems: 10
           items: { type: string, pattern: '^obj_[0-9a-f]{32}$' }
         structuredFields:
           type: object
@@ -427,17 +735,17 @@ components:
       properties:
         expectedVersion: { type: integer, format: int64, minimum: 0 }
         conclusionCode: { type: string, enum: [APPROVED, REJECTED, CORRECTION_REQUIRED] }
-        reasonSummary: { type: string, minLength: 1, maxLength: 2000 }
+        reasonSummary: { type: string, minLength: 1, maxLength: 1000 }
         correctionScope: { type: string, maxLength: 1000 }
         rectificationDueAt: { type: string, format: date-time }
         existingBasisStillValid: { type: boolean }
-        invalidationReasonCode: { type: string, maxLength: 64 }
+        invalidationReasonCode: { type: string, enum: [EXPIRED, REVOKED, SUBSTANTIVE_CHANGE] }
     CertificationRectificationRequest:
       type: object
       required: [expectedVersion, reasonSummary, correctionScope, rectificationDueAt]
       properties:
         expectedVersion: { type: integer, format: int64, minimum: 0 }
-        reasonSummary: { type: string, minLength: 1, maxLength: 2000 }
+        reasonSummary: { type: string, minLength: 1, maxLength: 1000 }
         correctionScope: { type: string, minLength: 1, maxLength: 1000 }
         rectificationDueAt: { type: string, format: date-time }
     AiAssistanceCorrectionRequest:
@@ -445,13 +753,13 @@ components:
       required: [expectedVersion, correctedResultJson, correctionReason]
       properties:
         expectedVersion: { type: integer, format: int64, minimum: 0 }
-        correctedResultJson: { type: string, minLength: 2, maxLength: 10000 }
-        correctionReason: { type: string, minLength: 1, maxLength: 2000 }
+        correctedResultJson: { type: string, minLength: 1, maxLength: 10000 }
+        correctionReason: { type: string, minLength: 1, maxLength: 1000 }
     FileUploadIntentRequest:
       type: object
       required: [businessPurposeCode, objectMime, objectSizeBytes, objectSha256]
       properties:
-        businessPurposeCode: { type: string, enum: [MERCHANT_CERTIFICATION_MATERIAL] }
+        businessPurposeCode: { type: string, enum: [MERCHANT_CERTIFICATION_MATERIAL, ACTIVITY_ADMISSION_MATERIAL, ONSITE_EVIDENCE] }
         objectMime: { type: string, enum: [application/pdf, image/jpeg, image/png] }
         objectSizeBytes: { type: integer, format: int64, minimum: 1, maximum: 10485760 }
         objectSha256: { type: string, pattern: '^[0-9a-f]{64}$' }
@@ -489,6 +797,83 @@ components:
         registrationStatusCode: { type: string }
         version: { type: integer, format: int64 }
         registrationCompletedAt: { type: string, format: date-time }
+    CertificationMaterialFile:
+      type: object
+      required: [fileRef, objectMime, objectSizeBytes, objectSha256]
+      properties:
+        fileRef: { type: string, pattern: '^obj_[0-9a-f]{32}$' }
+        objectMime: { type: string }
+        objectSizeBytes: { type: integer, format: int64 }
+        objectSha256: { type: string, pattern: '^[0-9a-f]{64}$' }
+    CertificationMaterialItem:
+      type: object
+      required: [materialRef, materialCode, materialVersion, applicabilityCode, files, structuredFields]
+      properties:
+        materialRef: { type: string }
+        materialCode: { type: string }
+        materialVersion: { type: integer, format: int64 }
+        applicabilityCode: { type: string }
+        files:
+          type: array
+          items: { $ref: '#/components/schemas/CertificationMaterialFile' }
+        structuredFields:
+          type: object
+          additionalProperties: { type: string }
+    MerchantSummaryItem:
+      type: object
+      required: [merchantRef, merchantTypeCode, registrationStatusCode, registrationVersion]
+      properties:
+        merchantRef: { type: string, pattern: '^mer_[0-9a-f]{32}$' }
+        merchantTypeCode: { type: string }
+        registrationIdentitySummary: { type: [string, 'null'] }
+        registrationStatusCode: { type: string }
+        registrationVersion: { type: integer, format: int64 }
+        registrationCompletedAt: { type: [string, 'null'], format: date-time }
+        createdAt: { type: [string, 'null'], format: date-time }
+        updatedAt: { type: [string, 'null'], format: date-time }
+        subjectSubmissionRef: { type: [string, 'null'] }
+        subjectEffectStatusCode: { type: [string, 'null'] }
+        subjectProcessStatusCode: { type: [string, 'null'] }
+        subjectVersion: { type: [integer, 'null'], format: int64 }
+        qualificationSubmissionRef: { type: [string, 'null'] }
+        qualificationEffectStatusCode: { type: [string, 'null'] }
+        qualificationProcessStatusCode: { type: [string, 'null'] }
+        qualificationVersion: { type: [integer, 'null'], format: int64 }
+        assignedReviewerRef: { type: [string, 'null'] }
+        assignedReviewerLogin: { type: [string, 'null'] }
+    MerchantListVO:
+      type: object
+      required: [records, total, pageNum, pageSize, pages]
+      properties:
+        records:
+          type: array
+          items: { $ref: '#/components/schemas/MerchantSummaryItem' }
+        total: { type: integer, format: int64 }
+        pageNum: { type: integer }
+        pageSize: { type: integer }
+        pages: { type: integer }
+    MerchantListResult:
+      allOf: [{ $ref: '#/components/schemas/Result' }]
+      properties: { data: { $ref: '#/components/schemas/MerchantListVO' } }
+    MerchantTodoHandoverRequest:
+      type: object
+      required: [targetReviewerAccountRef, reasonSummary]
+      properties:
+        targetReviewerAccountRef: { type: string, pattern: '^acct_[0-9a-f]{32}$' }
+        reasonSummary: { type: string, minLength: 1, maxLength: 500 }
+    MerchantTodoHandoverResultVO:
+      type: object
+      required: [targetReviewerAccountRef, transferredCount, createdCount, sampleHandoverTodoRefs]
+      properties:
+        targetReviewerAccountRef: { type: string, pattern: '^acct_[0-9a-f]{32}$' }
+        transferredCount: { type: integer }
+        createdCount: { type: integer }
+        sampleHandoverTodoRefs:
+          type: array
+          items: { type: string }
+    MerchantTodoHandoverResult:
+      allOf: [{ $ref: '#/components/schemas/Result' }]
+      properties: { data: { $ref: '#/components/schemas/MerchantTodoHandoverResultVO' } }
     CertificationCurrent:
       type: object
       required: [submissionRef, certificationTypeCode, certificationVersion, currentEffectStatusCode, processStatusCode, version]
@@ -500,19 +885,26 @@ components:
         processKindCode: { type: string }
         processStatusCode: { type: string }
         decisionCode: { type: string }
+        decisionReason: { type: [string, 'null'] }
+        correctionScope: { type: [string, 'null'] }
+        rectificationDueAt: { type: [string, 'null'], format: date-time }
         subjectApplicabilityGateCode: { type: string }
         qualificationUsable: { type: boolean }
         effectiveAt: { type: string, format: date-time }
         expiresAt: { type: string, format: date-time }
         version: { type: integer, format: int64 }
+        materials:
+          type: array
+          items: { $ref: '#/components/schemas/CertificationMaterialItem' }
     AiTask:
       type: object
-      required: [taskRef, submissionRef, taskTypeCode, taskStatusCode, providerCode, unverified, unofficialSimulation]
+      required: [taskRef, submissionRef, taskTypeCode, taskStatusCode, version, providerCode, unverified, unofficialSimulation]
       properties:
         taskRef: { type: string, pattern: '^ai_[0-9a-f]{32}$' }
         submissionRef: { type: string }
         taskTypeCode: { type: string }
         taskStatusCode: { type: string }
+        version: { type: integer, format: int64 }
         providerCode: { type: string }
         candidateResultJson: { type: string }
         uncertaintySummary: { type: string }
@@ -524,22 +916,47 @@ components:
         unofficialSimulation: { type: boolean }
         createdAt: { type: string, format: date-time }
         completedAt: { type: string, format: date-time }
+    RegistrationCompletionRequest:
+      type: object
+      required: [expectedVersion, reasonSummary]
+      properties:
+        expectedVersion: { type: integer, format: int64, minimum: 0 }
+        reasonSummary: { type: string, minLength: 1, maxLength: 1000 }
+    CertificationStatus:
+      type: object
+      properties:
+        merchantRef: { type: string }
+        merchantTypeCode: { type: string }
+        registrationIdentitySummary: { type: [string, 'null'] }
+        registrationStatusCode: { type: string }
+        registrationVersion: { type: integer, format: int64 }
+        disputeReasonCode: { type: [string, 'null'] }
+        subject: { $ref: '#/components/schemas/CertificationCurrent' }
+        qualification: { $ref: '#/components/schemas/CertificationCurrent' }
+        subjectUsable: { type: boolean }
+        qualificationUsable: { type: boolean }
+    CertificationEffectSummary:
+      type: object
+      properties:
+        currentEffectStatusCode: { type: string }
+        certificationVersion: { type: integer, format: int64 }
+        effectiveAt: { type: string, format: date-time }
+        expiresAt: { type: string, format: date-time }
+        applicableMaterialCodes: { type: array, items: { type: string } }
+        minimumStructuredSummary: { type: object, additionalProperties: { type: string } }
     CertificationSummary:
       type: object
-      required: [merchantRef, merchantTypeCode, registrationCompleted, qualificationUsable]
       properties:
         merchantRef: { type: string }
         merchantTypeCode: { type: string }
         registrationCompleted: { type: boolean }
-        subjectCurrentEffectStatusCode: { type: string }
-        qualificationCurrentEffectStatusCode: { type: string }
+        subject: { $ref: '#/components/schemas/CertificationEffectSummary' }
+        qualification: { $ref: '#/components/schemas/CertificationEffectSummary' }
         qualificationUsable: { type: boolean }
         qualificationApplicabilityGate: { type: string }
-        certificationVersion: { type: integer, format: int64 }
-        effectiveAt: { type: string, format: date-time }
-        expiresAt: { type: string, format: date-time }
-        minimumStructuredSummary: { type: string }
-        manualConclusionSummary: { type: string }
+    CertificationStatusResult:
+      allOf: [{ $ref: '#/components/schemas/Result' }]
+      properties: { data: { $ref: '#/components/schemas/CertificationStatus' } }
     MerchantRegistrationResult:
       allOf: [{ $ref: '#/components/schemas/Result' }]
       properties: { data: { $ref: '#/components/schemas/MerchantRegistration' } }
@@ -570,3 +987,151 @@ components:
     CertificationSummaryResult:
       allOf: [{ $ref: '#/components/schemas/Result' }]
       properties: { data: { $ref: '#/components/schemas/CertificationSummary' } }
+    OnboardingOcrPrefillRequest:
+      type: object
+      required: [fileRef, certificateType]
+      properties:
+        fileRef: { type: string, pattern: '^obj_[0-9a-f]{32}$' }
+        certificateType: { type: string, enum: [BUSINESS_LICENSE, FOOD_BUSINESS_LICENSE, STALL_REGISTRATION_CARD] }
+    OcrPrefilledFields:
+      type: object
+      properties:
+        name: { type: [string, 'null'] }
+        documentNumber: { type: [string, 'null'] }
+        holder: { type: [string, 'null'] }
+        address: { type: [string, 'null'] }
+        businessScope: { type: [string, 'null'] }
+        validFrom: { type: [string, 'null'] }
+        validUntil: { type: [string, 'null'] }
+        longTerm: { type: [boolean, 'null'] }
+        issuingAuthority: { type: [string, 'null'] }
+    OnboardingOcrPrefillVO:
+      type: object
+      properties:
+        fileRef: { type: string }
+        certificateType: { type: string }
+        recognized: { type: boolean }
+        prefilledFields: { $ref: '#/components/schemas/OcrPrefilledFields' }
+        notice: { type: string }
+    OnboardingOcrPrefillResult:
+      allOf: [{ $ref: '#/components/schemas/Result' }]
+      properties: { data: { $ref: '#/components/schemas/OnboardingOcrPrefillVO' } }
+    MerchantOnboardingSubmitRequest:
+      type: object
+      properties:
+        merchantTypeCode: { type: string, enum: [FIXED_FOOD_MERCHANT, FOOD_STALL] }
+        identitySummary: { type: string, maxLength: 500 }
+        identityValue: { type: string, maxLength: 255 }
+        agencyProofRequired: { type: boolean }
+        subjectMaterials:
+          type: array
+          maxItems: 20
+          items: { $ref: '#/components/schemas/CertificationMaterial' }
+        qualificationMaterials:
+          type: array
+          maxItems: 20
+          items: { $ref: '#/components/schemas/CertificationMaterial' }
+        correctionNote: { type: string, maxLength: 1000 }
+    MerchantOnboardingSubmitVO:
+      type: object
+      properties:
+        merchantRef: { type: string }
+        merchantTypeCode: { type: string }
+        registrationStatusCode: { type: string }
+        registrationVersion: { type: integer, format: int64 }
+        duplicateIdentityDetected: { type: boolean }
+        guidanceMessage: { type: string }
+        subject: { $ref: '#/components/schemas/CertificationCurrent' }
+        qualification: { $ref: '#/components/schemas/CertificationCurrent' }
+    MerchantOnboardingSubmitResult:
+      allOf: [{ $ref: '#/components/schemas/Result' }]
+      properties: { data: { $ref: '#/components/schemas/MerchantOnboardingSubmitVO' } }
+    WorkbenchStageDecision:
+      type: object
+      required: [expectedVersion, conclusionCode, reasonSummary]
+      properties:
+        expectedVersion: { type: integer, format: int64, minimum: 0 }
+        conclusionCode: { type: string, enum: [CORRECTION_REQUIRED, APPROVED, REJECTED] }
+        reasonSummary: { type: string, minLength: 1, maxLength: 1000 }
+        correctionScope: { type: string, maxLength: 1000 }
+        rectificationDueAt: { type: string, format: date-time }
+        existingBasisStillValid: { type: boolean }
+        invalidationReasonCode: { type: string, enum: [EXPIRED, REVOKED, SUBSTANTIVE_CHANGE] }
+        exemptFixedLicenses: { type: boolean }
+    WorkbenchReviewDecisionRequest:
+      type: object
+      properties:
+        subjectDecision: { $ref: '#/components/schemas/WorkbenchStageDecision' }
+        qualificationDecision: { $ref: '#/components/schemas/WorkbenchStageDecision' }
+    WorkbenchAssignRequest:
+      type: object
+      properties:
+        targetReviewerAccountRef: { type: string, pattern: '^acct_[0-9a-f]{32}$' }
+        reasonSummary: { type: string, maxLength: 500 }
+    WorkbenchAssignResultVO:
+      type: object
+      properties:
+        merchantRef: { type: string }
+        assignedReviewerRef: { type: string }
+        assignedReviewerLogin: { type: string }
+        transferredCount: { type: integer }
+        createdCount: { type: integer }
+    WorkbenchAssignResult:
+      allOf: [{ $ref: '#/components/schemas/Result' }]
+      properties: { data: { $ref: '#/components/schemas/WorkbenchAssignResultVO' } }
+    WorkbenchReportDisputeRequest:
+      type: object
+      required: [expectedVersion, disputeKind, reasonSummary]
+      properties:
+        expectedVersion: { type: integer, format: int64, minimum: 0 }
+        disputeKind: { type: string, enum: [OWNERSHIP_DISPUTE, DUPLICATE_IDENTITY, MERCHANT_TYPE_MISMATCH] }
+        reasonSummary: { type: string, minLength: 1, maxLength: 1000 }
+    ReviewerOption:
+      type: object
+      properties:
+        accountRef: { type: string }
+        loginIdentifier: { type: string }
+    FieldComparison:
+      type: object
+      properties:
+        stage: { type: string }
+        fieldKey: { type: string }
+        fieldLabel: { type: string }
+        merchantValue: { type: [string, 'null'] }
+        aiValue: { type: [string, 'null'] }
+        matchStatus: { type: string }
+        sourceTaskRef: { type: [string, 'null'] }
+    ReviewWorkbench:
+      type: object
+      properties:
+        merchantRef: { type: string }
+        merchantTypeCode: { type: string }
+        registrationIdentitySummary: { type: [string, 'null'] }
+        registrationStatusCode: { type: string }
+        registrationVersion: { type: integer, format: int64 }
+        disputeReasonCode: { type: [string, 'null'] }
+        duplicateIdentitySuspected: { type: boolean }
+        createdAt: { type: [string, 'null'], format: date-time }
+        updatedAt: { type: [string, 'null'], format: date-time }
+        subject: { $ref: '#/components/schemas/CertificationCurrent' }
+        qualification: { $ref: '#/components/schemas/CertificationCurrent' }
+        subjectUsable: { type: boolean }
+        qualificationUsable: { type: boolean }
+        reviewerDutyActive: { type: boolean }
+        assignedReviewerRef: { type: [string, 'null'] }
+        assignedReviewerLogin: { type: [string, 'null'] }
+        availableReviewers:
+          type: array
+          items: { $ref: '#/components/schemas/ReviewerOption' }
+        aiTasks:
+          type: array
+          items: { $ref: '#/components/schemas/AiTask' }
+        fieldComparisons:
+          type: array
+          items: { $ref: '#/components/schemas/FieldComparison' }
+        commonRejectionReasons:
+          type: array
+          items: { type: string }
+    ReviewWorkbenchResult:
+      allOf: [{ $ref: '#/components/schemas/Result' }]
+      properties: { data: { $ref: '#/components/schemas/ReviewWorkbench' } }

@@ -23,7 +23,7 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 /** Slice 0 无状态安全边界；最终角色和范围由应用服务回源 MySQL。 */
 @Configuration
 @EnableWebSecurity
-@EnableConfigurationProperties({JwtProperties.class, CookieProperties.class})
+@EnableConfigurationProperties({JwtProperties.class, CookieProperties.class, LoginRateLimitProperties.class})
 public class SecurityConfig {
 
     @Bean

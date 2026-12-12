@@ -1,0 +1,2054 @@
+openapi: 3.0.3
+info: {title: Food market Slice 4 onsite fulfilment, version: 1.0.0, description: 'UTC
+    business timestamps; pageNum/pageSize. Only a current ALLOW decision permits allocation
+    and normal attendance. Administrator sets explicit rectification deadline boundary
+    without a default. Merchant explanation and evidence are immutable facts; missing
+    required evidence remains WAITING_RECHECK. No expiry or notification failure implies
+    refusal. After attendance, qualification loss preserves objective inspections
+    and rectification; onsite personnel record a separate human disposition without
+    changing platform certification or participation decisions.'}
+servers:
+- {url: /api/v1}
+security:
+- bearerAuth: []
+paths:
+  /onsite/markets:
+    get:
+      summary: accessibleMarkets
+      responses:
+        '200':
+          description: Accessible onsite markets for current organizer admin or staff
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AccessibleMarketListResult'}
+          headers:
+            X-Request-Id:
+              schema: {type: string}
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '403':
+          description: Role denied
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+  /markets/{marketRef}/onsite-candidates:
+    get:
+      summary: allocationCandidates
+      parameters:
+      - in: path
+        name: marketRef
+        required: true
+        schema: {type: string, pattern: '^mkt_[0-9a-f]{32}$'}
+      responses:
+        '200':
+          description: Approved applications awaiting booth allocation
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AllocationCandidateListResult'}
+          headers:
+            X-Request-Id:
+              schema: {type: string}
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '403':
+          description: Role denied
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '404':
+          description: Missing or inaccessible scope
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+  /markets/{marketRef}/onsite-lookup:
+    get:
+      summary: lookup
+      parameters:
+      - in: path
+        name: marketRef
+        required: true
+        schema: {type: string, pattern: '^mkt_[0-9a-f]{32}$'}
+      - in: query
+        name: code
+        required: true
+        schema: {type: string, minLength: 1, maxLength: 120}
+      responses:
+        '200':
+          description: Quick booth/QR lookup result without bypassing attendance or eligibility verification
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/LookupResultResponse'}
+          headers:
+            X-Request-Id:
+              schema: {type: string}
+        '400':
+          description: Invalid input
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '403':
+          description: Role denied
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '404':
+          description: Missing or inaccessible scope
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+  /markets/{marketRef}/entry-reminders:
+    post:
+      summary: sendEntryReminders
+      parameters:
+      - in: path
+        name: marketRef
+        required: true
+        schema: {type: string, pattern: '^mkt_[0-9a-f]{32}$'}
+      - in: header
+        name: Idempotency-Key
+        required: true
+        schema: {type: string, minLength: 1, maxLength: 128}
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/RequestReminder'}
+      responses:
+        '200':
+          description: Pre-event entry reminders queued
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ReminderBatchResultResponse'}
+          headers:
+            X-Request-Id:
+              schema: {type: string}
+            Idempotency-Replayed:
+              schema: {type: boolean}
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '403':
+          description: Role denied
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '404':
+          description: Missing or inaccessible scope
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+  /rectifications/{ref}/due-reminders:
+    post:
+      summary: sendDueReminder
+      parameters:
+      - in: path
+        name: ref
+        required: true
+        schema: {type: string, pattern: '^rect_[0-9a-f]{32}$'}
+      - in: header
+        name: Idempotency-Key
+        required: true
+        schema: {type: string, minLength: 1, maxLength: 128}
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/RequestReminder'}
+      responses:
+        '200':
+          description: Rectification due-soon or overdue reminder queued
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DueReminderResultResponse'}
+          headers:
+            X-Request-Id:
+              schema: {type: string}
+            Idempotency-Replayed:
+              schema: {type: boolean}
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '403':
+          description: Role denied
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '404':
+          description: Missing or inaccessible scope
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+  /markets/{marketRef}/onsite-deadline-policy:
+    get:
+      summary: policy
+      parameters:
+      - in: path
+        name: marketRef
+        required: true
+        schema: {type: string, pattern: '^mkt_[0-9a-f]{32}$'}
+      responses:
+        '200':
+          description: Success; facts append, projections versioned
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PolicyResult'}
+          headers:
+            X-Request-Id:
+              schema: {type: string}
+        '400':
+          description: Invalid input or legacy pagination
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '403':
+          description: Role denied
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '404':
+          description: Missing or inaccessible scope
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '409':
+          description: Version, idempotency or uniqueness conflict
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '422':
+          description: Onsite or rectification gate rejected; qualification pause
+            facts retained
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '503':
+          description: Required audit or responsibility dependency unavailable
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+    post:
+      summary: setPolicy
+      parameters:
+      - in: path
+        name: marketRef
+        required: true
+        schema: {type: string, pattern: '^mkt_[0-9a-f]{32}$'}
+      - in: header
+        name: Idempotency-Key
+        required: true
+        schema: {type: string, minLength: 1, maxLength: 128}
+      responses:
+        '200':
+          description: Success; facts append, projections versioned
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PolicyResult'}
+          headers:
+            X-Request-Id:
+              schema: {type: string}
+            Idempotency-Replayed:
+              schema: {type: boolean}
+        '400':
+          description: Invalid input or legacy pagination
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '403':
+          description: Role denied
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '404':
+          description: Missing or inaccessible scope
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '409':
+          description: Version, idempotency or uniqueness conflict
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '422':
+          description: Onsite or rectification gate rejected; qualification pause
+            facts retained
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '503':
+          description: Required audit or responsibility dependency unavailable
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/RequestDeadlinePolicy'}
+  /markets/{marketRef}/booths:
+    get:
+      summary: booths
+      parameters:
+      - in: path
+        name: marketRef
+        required: true
+        schema: {type: string, pattern: '^mkt_[0-9a-f]{32}$'}
+      - in: query
+        name: pageNum
+        schema: {type: integer, minimum: 1, default: 1}
+      - in: query
+        name: pageSize
+        schema: {type: integer, minimum: 1, maximum: 100, default: 10}
+      responses:
+        '200':
+          description: Success; facts append, projections versioned
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PageBoothResult'}
+          headers:
+            X-Request-Id:
+              schema: {type: string}
+        '400':
+          description: Invalid input or legacy pagination
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '403':
+          description: Role denied
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '404':
+          description: Missing or inaccessible scope
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '409':
+          description: Version, idempotency or uniqueness conflict
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '422':
+          description: Onsite or rectification gate rejected; qualification pause
+            facts retained
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '503':
+          description: Required audit or responsibility dependency unavailable
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+    post:
+      summary: createBooth
+      parameters:
+      - in: path
+        name: marketRef
+        required: true
+        schema: {type: string, pattern: '^mkt_[0-9a-f]{32}$'}
+      - in: header
+        name: Idempotency-Key
+        required: true
+        schema: {type: string, minLength: 1, maxLength: 128}
+      responses:
+        '201':
+          description: Success; facts append, projections versioned
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/BoothResult'}
+          headers:
+            X-Request-Id:
+              schema: {type: string}
+            Idempotency-Replayed:
+              schema: {type: boolean}
+        '400':
+          description: Invalid input or legacy pagination
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '403':
+          description: Role denied
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '404':
+          description: Missing or inaccessible scope
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '409':
+          description: Version, idempotency or uniqueness conflict
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '422':
+          description: Onsite or rectification gate rejected; qualification pause
+            facts retained
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '503':
+          description: Required audit or responsibility dependency unavailable
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/RequestBooth'}
+  /activity-applications/{ref}/booth-allocations:
+    post:
+      summary: allocate
+      parameters:
+      - in: path
+        name: ref
+        required: true
+        schema: {type: string, pattern: '^app_[0-9a-f]{32}$'}
+      - in: header
+        name: Idempotency-Key
+        required: true
+        schema: {type: string, minLength: 1, maxLength: 128}
+      responses:
+        '200':
+          description: Success; facts append, projections versioned
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ParticipationResult'}
+          headers:
+            X-Request-Id:
+              schema: {type: string}
+            Idempotency-Replayed:
+              schema: {type: boolean}
+        '400':
+          description: Invalid input or legacy pagination
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '403':
+          description: Role denied
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '404':
+          description: Missing or inaccessible scope
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '409':
+          description: Version, idempotency or uniqueness conflict
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '422':
+          description: Onsite or rectification gate rejected; qualification pause
+            facts retained
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '503':
+          description: Required audit or responsibility dependency unavailable
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/RequestAllocate'}
+  /onsite-participations/{ref}:
+    get:
+      summary: get
+      parameters:
+      - in: path
+        name: ref
+        required: true
+        schema: {type: string, pattern: '^ons_[0-9a-f]{32}$'}
+      responses:
+        '200':
+          description: Success; facts append, projections versioned
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ParticipationResult'}
+          headers:
+            X-Request-Id:
+              schema: {type: string}
+        '400':
+          description: Invalid input or legacy pagination
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '403':
+          description: Role denied
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '404':
+          description: Missing or inaccessible scope
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '409':
+          description: Version, idempotency or uniqueness conflict
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '422':
+          description: Onsite or rectification gate rejected; qualification pause
+            facts retained
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '503':
+          description: Required audit or responsibility dependency unavailable
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+  /markets/{marketRef}/onsite-participations:
+    get:
+      summary: list
+      parameters:
+      - in: path
+        name: marketRef
+        required: true
+        schema: {type: string, pattern: '^mkt_[0-9a-f]{32}$'}
+      - in: query
+        name: pageNum
+        schema: {type: integer, minimum: 1, default: 1}
+      - in: query
+        name: pageSize
+        schema: {type: integer, minimum: 1, maximum: 100, default: 10}
+      - in: query
+        name: keyword
+        schema: {type: string, maxLength: 100}
+      - in: query
+        name: stage
+        schema: {type: string, enum: [ALL, WAITING_CHECKIN, ACTIVE, RECTIFYING, PENDING_RECHECK, ABSENT]}
+      responses:
+        '200':
+          description: Success; facts append, projections versioned
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PageParticipationResult'}
+          headers:
+            X-Request-Id:
+              schema: {type: string}
+        '400':
+          description: Invalid input or legacy pagination
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '403':
+          description: Role denied
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '404':
+          description: Missing or inaccessible scope
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '409':
+          description: Version, idempotency or uniqueness conflict
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '422':
+          description: Onsite or rectification gate rejected; qualification pause
+            facts retained
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '503':
+          description: Required audit or responsibility dependency unavailable
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+  /onsite-participations/{ref}/booth-adjustments:
+    post:
+      summary: adjust
+      parameters:
+      - in: path
+        name: ref
+        required: true
+        schema: {type: string, pattern: '^ons_[0-9a-f]{32}$'}
+      - in: header
+        name: Idempotency-Key
+        required: true
+        schema: {type: string, minLength: 1, maxLength: 128}
+      responses:
+        '200':
+          description: Success; facts append, projections versioned
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ParticipationResult'}
+          headers:
+            X-Request-Id:
+              schema: {type: string}
+            Idempotency-Replayed:
+              schema: {type: boolean}
+        '400':
+          description: Invalid input or legacy pagination
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '403':
+          description: Role denied
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '404':
+          description: Missing or inaccessible scope
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '409':
+          description: Version, idempotency or uniqueness conflict
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '422':
+          description: Onsite or rectification gate rejected; qualification pause
+            facts retained
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '503':
+          description: Required audit or responsibility dependency unavailable
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/RequestAllocate'}
+  /onsite-participations/{ref}/booth-releases:
+    post:
+      summary: release
+      parameters:
+      - in: path
+        name: ref
+        required: true
+        schema: {type: string, pattern: '^ons_[0-9a-f]{32}$'}
+      - in: header
+        name: Idempotency-Key
+        required: true
+        schema: {type: string, minLength: 1, maxLength: 128}
+      responses:
+        '200':
+          description: Success; facts append, projections versioned
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ParticipationResult'}
+          headers:
+            X-Request-Id:
+              schema: {type: string}
+            Idempotency-Replayed:
+              schema: {type: boolean}
+        '400':
+          description: Invalid input or legacy pagination
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '403':
+          description: Role denied
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '404':
+          description: Missing or inaccessible scope
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '409':
+          description: Version, idempotency or uniqueness conflict
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '422':
+          description: Onsite or rectification gate rejected; qualification pause
+            facts retained
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '503':
+          description: Required audit or responsibility dependency unavailable
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/RequestCommand'}
+  /onsite-participations/{ref}/eligibility-checks:
+    post:
+      summary: check
+      parameters:
+      - in: path
+        name: ref
+        required: true
+        schema: {type: string, pattern: '^ons_[0-9a-f]{32}$'}
+      - in: header
+        name: Idempotency-Key
+        required: true
+        schema: {type: string, minLength: 1, maxLength: 128}
+      responses:
+        '200':
+          description: Success; facts append, projections versioned
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ParticipationResult'}
+          headers:
+            X-Request-Id:
+              schema: {type: string}
+            Idempotency-Replayed:
+              schema: {type: boolean}
+        '400':
+          description: Invalid input or legacy pagination
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '403':
+          description: Role denied
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '404':
+          description: Missing or inaccessible scope
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '409':
+          description: Version, idempotency or uniqueness conflict
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '422':
+          description: Onsite or rectification gate rejected; qualification pause
+            facts retained
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '503':
+          description: Required audit or responsibility dependency unavailable
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/RequestCommand'}
+  /onsite-participations/{ref}/attendance:
+    post:
+      summary: attend
+      parameters:
+      - in: path
+        name: ref
+        required: true
+        schema: {type: string, pattern: '^ons_[0-9a-f]{32}$'}
+      - in: header
+        name: Idempotency-Key
+        required: true
+        schema: {type: string, minLength: 1, maxLength: 128}
+      responses:
+        '200':
+          description: Success; facts append, projections versioned
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ParticipationResult'}
+          headers:
+            X-Request-Id:
+              schema: {type: string}
+            Idempotency-Replayed:
+              schema: {type: boolean}
+        '400':
+          description: Invalid input or legacy pagination
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '403':
+          description: Role denied
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '404':
+          description: Missing or inaccessible scope
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '409':
+          description: Version, idempotency or uniqueness conflict
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '422':
+          description: Onsite or rectification gate rejected; qualification pause
+            facts retained
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '503':
+          description: Required audit or responsibility dependency unavailable
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/RequestAttendance'}
+  /onsite-participations/{ref}/attendance-confirmations:
+    post:
+      summary: confirmAttendance
+      parameters:
+      - in: path
+        name: ref
+        required: true
+        schema: {type: string, pattern: '^ons_[0-9a-f]{32}$'}
+      - in: header
+        name: Idempotency-Key
+        required: true
+        schema: {type: string, minLength: 1, maxLength: 128}
+      responses:
+        '200':
+          description: Success; facts append, projections versioned
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ParticipationResult'}
+          headers:
+            X-Request-Id:
+              schema: {type: string}
+            Idempotency-Replayed:
+              schema: {type: boolean}
+        '400':
+          description: Invalid input or legacy pagination
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '403':
+          description: Role denied
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '404':
+          description: Missing or inaccessible scope
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '409':
+          description: Version, idempotency or uniqueness conflict
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '422':
+          description: Onsite or rectification gate rejected; qualification pause
+            facts retained
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '503':
+          description: Required audit or responsibility dependency unavailable
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/RequestAttendanceConfirmation'}
+  /onsite-participations/{ref}/dispositions:
+    post:
+      summary: disposition
+      parameters:
+      - in: path
+        name: ref
+        required: true
+        schema: {type: string, pattern: '^ons_[0-9a-f]{32}$'}
+      - in: header
+        name: Idempotency-Key
+        required: true
+        schema: {type: string, minLength: 1, maxLength: 128}
+      responses:
+        '200':
+          description: Success; facts append, projections versioned
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ParticipationResult'}
+          headers:
+            X-Request-Id:
+              schema: {type: string}
+            Idempotency-Replayed:
+              schema: {type: boolean}
+        '400':
+          description: Invalid input or legacy pagination
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '403':
+          description: Role denied
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '404':
+          description: Missing or inaccessible scope
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '409':
+          description: Version, idempotency or uniqueness conflict
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '422':
+          description: Onsite or rectification gate rejected; qualification pause
+            facts retained
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '503':
+          description: Required audit or responsibility dependency unavailable
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/RequestDisposition'}
+  /onsite-participations/{ref}/inspections:
+    post:
+      summary: inspect
+      parameters:
+      - in: path
+        name: ref
+        required: true
+        schema: {type: string, pattern: '^ons_[0-9a-f]{32}$'}
+      - in: header
+        name: Idempotency-Key
+        required: true
+        schema: {type: string, minLength: 1, maxLength: 128}
+      responses:
+        '201':
+          description: Success; facts append, projections versioned
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/InspectionResult'}
+          headers:
+            X-Request-Id:
+              schema: {type: string}
+            Idempotency-Replayed:
+              schema: {type: boolean}
+        '400':
+          description: Invalid input or legacy pagination
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '403':
+          description: Role denied
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '404':
+          description: Missing or inaccessible scope
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '409':
+          description: Version, idempotency or uniqueness conflict
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '422':
+          description: Onsite or rectification gate rejected; qualification pause
+            facts retained
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '503':
+          description: Required audit or responsibility dependency unavailable
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/RequestInspection'}
+    get:
+      summary: inspections
+      parameters:
+      - in: path
+        name: ref
+        required: true
+        schema: {type: string, pattern: '^ons_[0-9a-f]{32}$'}
+      - in: query
+        name: pageNum
+        schema: {type: integer, minimum: 1, default: 1}
+      - in: query
+        name: pageSize
+        schema: {type: integer, minimum: 1, maximum: 100, default: 10}
+      responses:
+        '200':
+          description: Success; facts append, projections versioned
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PageInspectionResult'}
+          headers:
+            X-Request-Id:
+              schema: {type: string}
+        '400':
+          description: Invalid input or legacy pagination
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '403':
+          description: Role denied
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '404':
+          description: Missing or inaccessible scope
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '409':
+          description: Version, idempotency or uniqueness conflict
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '422':
+          description: Onsite or rectification gate rejected; qualification pause
+            facts retained
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '503':
+          description: Required audit or responsibility dependency unavailable
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+  /inspections/{ref}/rectifications:
+    post:
+      summary: rectify
+      parameters:
+      - in: path
+        name: ref
+        required: true
+        schema: {type: string, pattern: '^insp_[0-9a-f]{32}$'}
+      - in: header
+        name: Idempotency-Key
+        required: true
+        schema: {type: string, minLength: 1, maxLength: 128}
+      responses:
+        '201':
+          description: Success; facts append, projections versioned
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/RectificationResult'}
+          headers:
+            X-Request-Id:
+              schema: {type: string}
+            Idempotency-Replayed:
+              schema: {type: boolean}
+        '400':
+          description: Invalid input or legacy pagination
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '403':
+          description: Role denied
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '404':
+          description: Missing or inaccessible scope
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '409':
+          description: Version, idempotency or uniqueness conflict
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '422':
+          description: Onsite or rectification gate rejected; qualification pause
+            facts retained
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '503':
+          description: Required audit or responsibility dependency unavailable
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/RequestRectification'}
+  /rectifications/{ref}:
+    get:
+      summary: rectification
+      parameters:
+      - in: path
+        name: ref
+        required: true
+        schema: {type: string, pattern: '^rect_[0-9a-f]{32}$'}
+      responses:
+        '200':
+          description: Success; facts append, projections versioned
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/RectificationResult'}
+          headers:
+            X-Request-Id:
+              schema: {type: string}
+        '400':
+          description: Invalid input or legacy pagination
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '403':
+          description: Role denied
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '404':
+          description: Missing or inaccessible scope
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '409':
+          description: Version, idempotency or uniqueness conflict
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '422':
+          description: Onsite or rectification gate rejected; qualification pause
+            facts retained
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '503':
+          description: Required audit or responsibility dependency unavailable
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+  /onsite-participations/{ref}/rectifications:
+    get:
+      summary: rectifications
+      parameters:
+      - in: path
+        name: ref
+        required: true
+        schema: {type: string, pattern: '^ons_[0-9a-f]{32}$'}
+      - in: query
+        name: pageNum
+        schema: {type: integer, minimum: 1, default: 1}
+      - in: query
+        name: pageSize
+        schema: {type: integer, minimum: 1, maximum: 100, default: 10}
+      responses:
+        '200':
+          description: Success; facts append, projections versioned
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PageRectificationResult'}
+          headers:
+            X-Request-Id:
+              schema: {type: string}
+        '400':
+          description: Invalid input or legacy pagination
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '403':
+          description: Role denied
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '404':
+          description: Missing or inaccessible scope
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '409':
+          description: Version, idempotency or uniqueness conflict
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '422':
+          description: Onsite or rectification gate rejected; qualification pause
+            facts retained
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '503':
+          description: Required audit or responsibility dependency unavailable
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+  /rectifications/{ref}/submissions:
+    post:
+      summary: submit
+      parameters:
+      - in: path
+        name: ref
+        required: true
+        schema: {type: string, pattern: '^rect_[0-9a-f]{32}$'}
+      - in: header
+        name: Idempotency-Key
+        required: true
+        schema: {type: string, minLength: 1, maxLength: 128}
+      responses:
+        '200':
+          description: Success; facts append, projections versioned
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/RectificationResult'}
+          headers:
+            X-Request-Id:
+              schema: {type: string}
+            Idempotency-Replayed:
+              schema: {type: boolean}
+        '400':
+          description: Invalid input or legacy pagination
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '403':
+          description: Role denied
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '404':
+          description: Missing or inaccessible scope
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '409':
+          description: Version, idempotency or uniqueness conflict
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '422':
+          description: Onsite or rectification gate rejected; qualification pause
+            facts retained
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '503':
+          description: Required audit or responsibility dependency unavailable
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/RequestSubmission'}
+  /rectifications/{ref}/reviews:
+    post:
+      summary: review
+      parameters:
+      - in: path
+        name: ref
+        required: true
+        schema: {type: string, pattern: '^rect_[0-9a-f]{32}$'}
+      - in: header
+        name: Idempotency-Key
+        required: true
+        schema: {type: string, minLength: 1, maxLength: 128}
+      responses:
+        '200':
+          description: Success; facts append, projections versioned
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/RectificationResult'}
+          headers:
+            X-Request-Id:
+              schema: {type: string}
+            Idempotency-Replayed:
+              schema: {type: boolean}
+        '400':
+          description: Invalid input or legacy pagination
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '403':
+          description: Role denied
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '404':
+          description: Missing or inaccessible scope
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '409':
+          description: Version, idempotency or uniqueness conflict
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '422':
+          description: Onsite or rectification gate rejected; qualification pause
+            facts retained
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '503':
+          description: Required audit or responsibility dependency unavailable
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/RequestReview'}
+  /rectifications/{ref}/deadline-updates:
+    post:
+      summary: deadline
+      parameters:
+      - in: path
+        name: ref
+        required: true
+        schema: {type: string, pattern: '^rect_[0-9a-f]{32}$'}
+      - in: header
+        name: Idempotency-Key
+        required: true
+        schema: {type: string, minLength: 1, maxLength: 128}
+      responses:
+        '200':
+          description: Success; facts append, projections versioned
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/RectificationResult'}
+          headers:
+            X-Request-Id:
+              schema: {type: string}
+            Idempotency-Replayed:
+              schema: {type: boolean}
+        '400':
+          description: Invalid input or legacy pagination
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '403':
+          description: Role denied
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '404':
+          description: Missing or inaccessible scope
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '409':
+          description: Version, idempotency or uniqueness conflict
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '422':
+          description: Onsite or rectification gate rejected; qualification pause
+            facts retained
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '503':
+          description: Required audit or responsibility dependency unavailable
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/RequestDeadline'}
+  /onsite-participations/{ref}/history:
+    get:
+      summary: history
+      parameters:
+      - in: path
+        name: ref
+        required: true
+        schema: {type: string, pattern: '^ons_[0-9a-f]{32}$'}
+      - in: query
+        name: pageNum
+        schema: {type: integer, minimum: 1, default: 1}
+      - in: query
+        name: pageSize
+        schema: {type: integer, minimum: 1, maximum: 100, default: 10}
+      responses:
+        '200':
+          description: Success; facts append, projections versioned
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PageFactResult'}
+          headers:
+            X-Request-Id:
+              schema: {type: string}
+        '400':
+          description: Invalid input or legacy pagination
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '403':
+          description: Role denied
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '404':
+          description: Missing or inaccessible scope
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '409':
+          description: Version, idempotency or uniqueness conflict
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '422':
+          description: Onsite or rectification gate rejected; qualification pause
+            facts retained
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '503':
+          description: Required audit or responsibility dependency unavailable
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+  /onsite-participations/{ref}/facts/{factRef}/files/{fileRef}:
+    get:
+      summary: evidence
+      parameters:
+      - in: path
+        name: ref
+        required: true
+        schema: {type: string, pattern: '^ons_[0-9a-f]{32}$'}
+      - in: path
+        name: factRef
+        required: true
+        schema: {type: string, pattern: '^hist_[0-9a-f]{32}$'}
+      - in: path
+        name: fileRef
+        required: true
+        schema: {type: string, pattern: '^obj_[0-9a-f]{32}$'}
+      responses:
+        '200':
+          description: Private evidence; scope checked and access audited
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum: [no-store]
+            X-Request-Id:
+              schema: {type: string}
+          content:
+            application/octet-stream:
+              schema: {type: string, format: binary}
+        '400':
+          description: Invalid input or legacy pagination
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '403':
+          description: Role denied
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '404':
+          description: Missing or inaccessible scope
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '409':
+          description: Version, idempotency or uniqueness conflict
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '422':
+          description: Onsite or rectification gate rejected; qualification pause
+            facts retained
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '503':
+          description: Required audit or responsibility dependency unavailable
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+  /onsite-participations:
+    get:
+      summary: List only the authenticated merchant own onsite participation
+      parameters:
+      - in: query
+        name: pageNum
+        schema: {type: integer, minimum: 1, default: 1}
+      - in: query
+        name: pageSize
+        schema: {type: integer, minimum: 1, maximum: 100, default: 10}
+      responses:
+        '200':
+          description: Success; facts append, projections versioned
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PageParticipationResult'}
+          headers:
+            X-Request-Id:
+              schema: {type: string}
+        '400':
+          description: Invalid input or legacy pagination
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '403':
+          description: Role denied
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '404':
+          description: Missing or inaccessible scope
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '409':
+          description: Version, idempotency or uniqueness conflict
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '422':
+          description: Onsite or rectification gate rejected; qualification pause
+            facts retained
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+        '503':
+          description: Required audit or responsibility dependency unavailable
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+components:
+  securitySchemes:
+    bearerAuth: {type: http, scheme: bearer, bearerFormat: JWT}
+  schemas:
+    Result:
+      type: object
+      required: [code, msg, data]
+      properties:
+        code: {type: integer, format: int32}
+        msg: {type: string}
+        data: {}
+    RequestQuery:
+      type: object
+      properties:
+        pageNum: {type: integer, format: int32}
+        pageSize: {type: integer, format: int32}
+    RequestDeadlinePolicy:
+      type: object
+      properties:
+        expectedVersion: {type: integer, format: int64, minimum: 0}
+        deadlineLimitAt: {type: string, format: date-time}
+        reasonSummary: {type: string, maxLength: 1000, minLength: 1}
+      required: [expectedVersion, deadlineLimitAt, reasonSummary]
+    RequestBooth:
+      type: object
+      properties:
+        code: {type: string, maxLength: 64, minLength: 1}
+        label: {type: string, maxLength: 200, minLength: 1}
+      required: [code, label]
+    RequestAllocate:
+      type: object
+      properties:
+        expectedVersion: {type: integer, format: int64, minimum: 0}
+        boothRef: {type: string, minLength: 1, pattern: '^bth_[0-9a-f]{32}$'}
+        reasonSummary: {type: string, maxLength: 1000, minLength: 1}
+      required: [expectedVersion, boothRef, reasonSummary]
+    RequestCommand:
+      type: object
+      properties:
+        expectedVersion: {type: integer, format: int64, minimum: 0}
+        reasonSummary: {type: string, maxLength: 1000, minLength: 1}
+      required: [expectedVersion, reasonSummary]
+    RequestAttendance:
+      type: object
+      properties:
+        expectedVersion: {type: integer, format: int64, minimum: 0}
+        kindCode:
+          type: string
+          minLength: 1
+          enum: [NORMAL, MANUAL_MISSING, OFFLINE_PENDING, LATE_PENDING, NO_SHOW]
+        occurredAt: {type: string, format: date-time}
+        basisSummary: {type: string, maxLength: 1000, minLength: 1}
+      required: [expectedVersion, kindCode, occurredAt, basisSummary]
+    RequestAttendanceConfirmation:
+      type: object
+      properties:
+        expectedVersion: {type: integer, format: int64, minimum: 0}
+        conclusionCode:
+          type: string
+          minLength: 1
+          enum: [CONFIRM, EXCEPTION]
+        reasonSummary: {type: string, maxLength: 1000, minLength: 1}
+      required: [expectedVersion, conclusionCode, reasonSummary]
+    RequestInspection:
+      type: object
+      properties:
+        expectedVersion: {type: integer, format: int64, minimum: 0}
+        outcomeCode:
+          type: string
+          minLength: 1
+          enum: [NORMAL, ABNORMAL]
+        factsSummary: {type: string, maxLength: 2000, minLength: 1}
+        occurredAt: {type: string, format: date-time}
+        fileRefs:
+          type: array
+          items: {type: string, pattern: '^obj_[0-9a-f]{32}$'}
+          maxItems: 10
+      required: [expectedVersion, outcomeCode, factsSummary, occurredAt, fileRefs]
+    RequestDisposition:
+      type: object
+      properties:
+        expectedVersion: {type: integer, format: int64, minimum: 0}
+        conclusionCode:
+          type: string
+          minLength: 1
+          enum: [CONTINUE, PAUSE, CANNOT_CONTINUE]
+        reasonSummary: {type: string, maxLength: 1000, minLength: 1}
+      required: [expectedVersion, conclusionCode, reasonSummary]
+    RequestRectification:
+      type: object
+      properties:
+        expectedVersion: {type: integer, format: int64, minimum: 0}
+        requirementSummary: {type: string, maxLength: 2000, minLength: 1}
+        evidenceRequired: {type: boolean}
+        dueAt: {type: string, format: date-time}
+        relativePresetCode: {type: string, enum: [30M, 1H, 2H, BEFORE_CLOSE, CUSTOM], nullable: true}
+      required: [expectedVersion, requirementSummary, evidenceRequired, dueAt]
+    RequestReminder:
+      type: object
+      properties:
+        note: {type: string, maxLength: 500, nullable: true}
+    RequestSubmission:
+      type: object
+      properties:
+        expectedVersion: {type: integer, format: int64, minimum: 0}
+        explanation: {type: string, maxLength: 2000, minLength: 1}
+        fileRefs:
+          type: array
+          items: {type: string, pattern: '^obj_[0-9a-f]{32}$'}
+          maxItems: 10
+      required: [expectedVersion, explanation, fileRefs]
+    RequestReview:
+      type: object
+      properties:
+        expectedVersion: {type: integer, format: int64, minimum: 0}
+        conclusionCode:
+          type: string
+          minLength: 1
+          enum: [CLOSE, CONTINUE_RECTIFICATION]
+        reasonSummary: {type: string, maxLength: 1000, minLength: 1}
+      required: [expectedVersion, conclusionCode, reasonSummary]
+    RequestDeadline:
+      type: object
+      properties:
+        expectedVersion: {type: integer, format: int64, minimum: 0}
+        dueAt: {type: string, format: date-time}
+        reasonSummary: {type: string, maxLength: 1000, minLength: 1}
+      required: [expectedVersion, dueAt, reasonSummary]
+    Policy:
+      type: object
+      properties:
+        marketRef: {type: string}
+        deadlineLimitAt: {type: string, format: date-time}
+        version: {type: integer, format: int64}
+    Booth:
+      type: object
+      properties:
+        boothRef: {type: string}
+        marketRef: {type: string}
+        code: {type: string}
+        label: {type: string}
+    Allocation:
+      type: object
+      properties:
+        allocationRef: {type: string}
+        boothRef: {type: string}
+        boothCode: {type: string}
+        boothLabel: {type: string}
+        decisionRef: {type: string}
+        createdAt: {type: string, format: date-time}
+    Participation:
+      type: object
+      properties:
+        onsiteRef: {type: string}
+        applicationRef: {type: string}
+        marketRef: {type: string}
+        merchantRef: {type: string}
+        allocationStatus: {type: string}
+        attendanceStatus: {type: string}
+        operatingDisposition: {type: string}
+        attended: {type: boolean}
+        qualificationBlocked: {type: boolean}
+        basisReason: {type: string}
+        version: {type: integer, format: int64}
+        currentAllocation: {$ref: '#/components/schemas/Allocation', nullable: true}
+        merchantName: {type: string, nullable: true}
+        marketDisplayName: {type: string, nullable: true}
+        marketPlannedEndAt: {type: string, format: date-time, nullable: true}
+        openRectificationCount: {type: integer, format: int32}
+        pendingRecheckCount: {type: integer, format: int32}
+        nearestRectificationDueAt: {type: string, format: date-time, nullable: true}
+        checkinCode: {type: string}
+        serverVerifiedAt: {type: string, format: date-time}
+    AccessibleMarket:
+      type: object
+      properties:
+        marketRef: {type: string}
+        displayName: {type: string}
+        venueSummary: {type: string, nullable: true}
+        lifecycleStatus: {type: string}
+        plannedStartAt: {type: string, format: date-time, nullable: true}
+        plannedEndAt: {type: string, format: date-time, nullable: true}
+        participationCount: {type: integer, format: int32}
+        checkedInCount: {type: integer, format: int32}
+        openRectificationCount: {type: integer, format: int32}
+    AllocationCandidate:
+      type: object
+      properties:
+        applicationRef: {type: string}
+        merchantRef: {type: string}
+        merchantName: {type: string}
+        merchantTypeCode: {type: string}
+        decisionRef: {type: string}
+        onsiteRef: {type: string, nullable: true}
+        expectedVersion: {type: integer, format: int64}
+    LookupResult:
+      type: object
+      properties:
+        matched: {type: boolean}
+        matchedBy: {type: string}
+        notice: {type: string}
+        serverVerifiedAt: {type: string, format: date-time}
+        participation: {$ref: '#/components/schemas/Participation', nullable: true}
+    ReminderBatchResult:
+      type: object
+      properties:
+        marketRef: {type: string}
+        sentCount: {type: integer, format: int32}
+        skippedCount: {type: integer, format: int32}
+        targetOnsiteRefs:
+          type: array
+          items: {type: string}
+    DueReminderResult:
+      type: object
+      properties:
+        rectificationRef: {type: string}
+        onsiteRef: {type: string}
+        dueAt: {type: string, format: date-time}
+        remainingMinutes: {type: integer, format: int64}
+        overdue: {type: boolean}
+        noticeSummary: {type: string}
+    Inspection:
+      type: object
+      properties:
+        inspectionRef: {type: string}
+        onsiteRef: {type: string}
+        outcomeCode: {type: string}
+        factsSummary: {type: string}
+        factRef: {type: string}
+        occurredAt: {type: string, format: date-time}
+    Rectification:
+      type: object
+      properties:
+        rectificationRef: {type: string}
+        inspectionRef: {type: string}
+        onsiteRef: {type: string}
+        stateCode: {type: string}
+        requirementSummary: {type: string}
+        evidenceRequired: {type: boolean}
+        dueAt: {type: string, format: date-time}
+        overdue: {type: boolean}
+        latestSubmissionRef: {type: string}
+        latestReviewRef: {type: string}
+        evidenceComplete: {type: boolean}
+        version: {type: integer, format: int64}
+    Fact:
+      type: object
+      properties:
+        factRef: {type: string}
+        typeCode: {type: string}
+        dataJson: {type: string}
+        actorAccountRef: {type: string}
+        occurredAt: {type: string, format: date-time}
+        recordedAt: {type: string, format: date-time}
+        fileRefs:
+          type: array
+          items: {type: string}
+    PageBooth:
+      type: object
+      properties:
+        records:
+          type: array
+          items: {$ref: '#/components/schemas/Booth'}
+        total: {type: integer, format: int64}
+        pageNum: {type: integer, format: int32}
+        pageSize: {type: integer, format: int32}
+        pages: {type: integer, format: int32}
+    PageParticipation:
+      type: object
+      properties:
+        records:
+          type: array
+          items: {$ref: '#/components/schemas/Participation'}
+        total: {type: integer, format: int64}
+        pageNum: {type: integer, format: int32}
+        pageSize: {type: integer, format: int32}
+        pages: {type: integer, format: int32}
+    PageInspection:
+      type: object
+      properties:
+        records:
+          type: array
+          items: {$ref: '#/components/schemas/Inspection'}
+        total: {type: integer, format: int64}
+        pageNum: {type: integer, format: int32}
+        pageSize: {type: integer, format: int32}
+        pages: {type: integer, format: int32}
+    PageRectification:
+      type: object
+      properties:
+        records:
+          type: array
+          items: {$ref: '#/components/schemas/Rectification'}
+        total: {type: integer, format: int64}
+        pageNum: {type: integer, format: int32}
+        pageSize: {type: integer, format: int32}
+        pages: {type: integer, format: int32}
+    PageFact:
+      type: object
+      properties:
+        records:
+          type: array
+          items: {$ref: '#/components/schemas/Fact'}
+        total: {type: integer, format: int64}
+        pageNum: {type: integer, format: int32}
+        pageSize: {type: integer, format: int32}
+        pages: {type: integer, format: int32}
+    PolicyResult:
+      allOf:
+      - {$ref: '#/components/schemas/Result'}
+      properties:
+        data: {$ref: '#/components/schemas/Policy'}
+    PageBoothResult:
+      allOf:
+      - {$ref: '#/components/schemas/Result'}
+      properties:
+        data: {$ref: '#/components/schemas/PageBooth'}
+    BoothResult:
+      allOf:
+      - {$ref: '#/components/schemas/Result'}
+      properties:
+        data: {$ref: '#/components/schemas/Booth'}
+    ParticipationResult:
+      allOf:
+      - {$ref: '#/components/schemas/Result'}
+      properties:
+        data: {$ref: '#/components/schemas/Participation'}
+    PageParticipationResult:
+      allOf:
+      - {$ref: '#/components/schemas/Result'}
+      properties:
+        data: {$ref: '#/components/schemas/PageParticipation'}
+    InspectionResult:
+      allOf:
+      - {$ref: '#/components/schemas/Result'}
+      properties:
+        data: {$ref: '#/components/schemas/Inspection'}
+    PageInspectionResult:
+      allOf:
+      - {$ref: '#/components/schemas/Result'}
+      properties:
+        data: {$ref: '#/components/schemas/PageInspection'}
+    RectificationResult:
+      allOf:
+      - {$ref: '#/components/schemas/Result'}
+      properties:
+        data: {$ref: '#/components/schemas/Rectification'}
+    PageRectificationResult:
+      allOf:
+      - {$ref: '#/components/schemas/Result'}
+      properties:
+        data: {$ref: '#/components/schemas/PageRectification'}
+    PageFactResult:
+      allOf:
+      - {$ref: '#/components/schemas/Result'}
+      properties:
+        data: {$ref: '#/components/schemas/PageFact'}
+    AccessibleMarketListResult:
+      allOf:
+      - {$ref: '#/components/schemas/Result'}
+      properties:
+        data:
+          type: array
+          items: {$ref: '#/components/schemas/AccessibleMarket'}
+    AllocationCandidateListResult:
+      allOf:
+      - {$ref: '#/components/schemas/Result'}
+      properties:
+        data:
+          type: array
+          items: {$ref: '#/components/schemas/AllocationCandidate'}
+    LookupResultResponse:
+      allOf:
+      - {$ref: '#/components/schemas/Result'}
+      properties:
+        data: {$ref: '#/components/schemas/LookupResult'}
+    ReminderBatchResultResponse:
+      allOf:
+      - {$ref: '#/components/schemas/Result'}
+      properties:
+        data: {$ref: '#/components/schemas/ReminderBatchResult'}
+    DueReminderResultResponse:
+      allOf:
+      - {$ref: '#/components/schemas/Result'}
+      properties:
+        data: {$ref: '#/components/schemas/DueReminderResult'}

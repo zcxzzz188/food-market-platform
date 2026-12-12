@@ -12,8 +12,7 @@ public class CertificationMaterialEntity {
     @TableId(value = "merchant_material_id", type = IdType.AUTO)
     private Long id;
     private String materialRef;
-    private Long subjectCertificationId;
-    private Long qualificationCertificationId;
+    private Long certificationId;
     private String materialCode;
     private Long materialVersion;
     private String applicabilityCode;

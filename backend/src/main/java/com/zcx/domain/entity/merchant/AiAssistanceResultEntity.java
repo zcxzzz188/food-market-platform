@@ -17,9 +17,9 @@ public class AiAssistanceResultEntity {
     private String providerCode;
     private String candidateResultJson;
     private BigDecimal confidence;
-    private String uncertaintySummary;
-    private String conflictSummary;
-    private String riskSummary;
+
+
+
     private String failureReason;
     @TableField("is_unverified")
     private Boolean unverified;

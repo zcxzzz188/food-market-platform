@@ -21,6 +21,10 @@ public interface AuthRefreshTokenMapper extends BaseMapper<AuthRefreshToken> {
                      @Param("revokedAt") LocalDateTime revokedAt,
                      @Param("reason") String reason);
 
+    int revokeAllActiveByAccount(@Param("accountId") Long accountId,
+                                 @Param("revokedAt") LocalDateTime revokedAt,
+                                 @Param("reason") String reason);
+
     int revokeToken(@Param("id") Long id,
                     @Param("expectedVersion") Long expectedVersion,
                     @Param("revokedAt") LocalDateTime revokedAt,

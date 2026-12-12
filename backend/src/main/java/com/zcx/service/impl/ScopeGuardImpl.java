@@ -17,6 +17,7 @@ import com.zcx.security.SecurityPrincipal;
 import com.zcx.service.identity.RoleCodes;
 import com.zcx.service.ScopeGuard;
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 import org.springframework.stereotype.Service;
 import org.springframework.context.annotation.Lazy;
@@ -64,7 +65,7 @@ public class ScopeGuardImpl implements ScopeGuard {
         if (account == null || !"ACTIVE".equals(account.getAccountStatusCode())) {
             throw ApiExceptions.unauthenticated();
         }
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
         var roles = accountRoleMapper.selectCurrentRoles(accountId, now);
         if (roles.size() != 1 || !RoleCodes.isApproved(roles.get(0).getRoleCode())) {
             throw ApiExceptions.contextUnavailable();
@@ -81,7 +82,7 @@ public class ScopeGuardImpl implements ScopeGuard {
             throw ApiExceptions.notFound();
         }
         OrganizerMember member = organizerMemberMapper.selectCurrentEntityByOrganizerAndAccount(
-                organizer.getId(), principal.accountId(), LocalDateTime.now());
+                organizer.getId(), principal.accountId(), LocalDateTime.now(ZoneOffset.UTC));
         if (member == null) {
             throw ApiExceptions.notFound();
         }
@@ -122,9 +123,9 @@ public class ScopeGuardImpl implements ScopeGuard {
         if (RoleCodes.ORGANIZER_STAFF.equals(context.roleCode())) {
             boolean allowed = authorizationScopeCode == null
                     ? marketAuthorizationMapper.existsCurrentAuthorizationForAccount(
-                    market.getId(), principal.accountId(), LocalDateTime.now())
+                    market.getId(), principal.accountId(), LocalDateTime.now(ZoneOffset.UTC))
                     : marketAuthorizationMapper.existsCurrentAuthorizationForAccountAndScope(
-                    market.getId(), principal.accountId(), authorizationScopeCode, LocalDateTime.now());
+                    market.getId(), principal.accountId(), authorizationScopeCode, LocalDateTime.now(ZoneOffset.UTC));
             if (!allowed) {
                 throw ApiExceptions.notFound();
             }

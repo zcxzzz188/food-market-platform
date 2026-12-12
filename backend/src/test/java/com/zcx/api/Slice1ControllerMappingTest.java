@@ -10,7 +10,7 @@ import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandl
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** Slice 1 固定 21 路径/24 操作的 Spring 映射门禁。 */
+/** Slice 1 固定 23 路径/26 操作的 Spring 映射门禁。 */
 @SpringBootTest(properties = "spring.autoconfigure.exclude=org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration")
 class Slice1ControllerMappingTest {
 
@@ -32,6 +32,8 @@ class Slice1ControllerMappingTest {
             "/api/v1/markets/{marketRef}/cancel",
             "/api/v1/markets/{marketRef}/terminate",
             "/api/v1/markets/{marketRef}/publication",
+            "/api/v1/markets/{marketRef}/lifecycle-history",
+            "/api/v1/markets/{marketRef}/publication-history",
             "/api/v1/public/markets", "/api/v1/public/markets/{marketRef}");
 
     @Autowired
@@ -43,12 +45,12 @@ class Slice1ControllerMappingTest {
                 .flatMap(info -> info.getPatternValues().stream())
                 .filter(PATHS::contains)
                 .collect(Collectors.toSet());
-        assertEquals(21, paths.size());
+        assertEquals(23, paths.size());
         assertTrue(paths.contains("/api/v1/organizers/{organizerRef}/certification"));
         assertTrue(paths.contains("/api/v1/markets/{marketRef}/terminate"));
         long operations = handlerMapping.getHandlerMethods().keySet().stream()
                 .filter(info -> info.getPatternValues().stream().anyMatch(PATHS::contains))
                 .count();
-        assertEquals(24, operations);
+        assertEquals(27, operations);
     }
 }

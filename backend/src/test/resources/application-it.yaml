@@ -1,0 +1,21 @@
+spring:
+  datasource:
+    url: ${APP_TEST_DB_URL:jdbc:mysql://127.0.0.1:13306/food_market_platform_test?useUnicode=true&characterEncoding=UTF-8&serverTimezone=UTC}
+    username: ${APP_TEST_DB_USERNAME:food_market_app}
+    password: ${APP_TEST_DB_PASSWORD}
+  flyway:
+    enabled: true
+  data:
+    redis:
+      host: ${APP_TEST_REDIS_HOST:127.0.0.1}
+      port: ${APP_TEST_REDIS_PORT:16379}
+      password: ${APP_TEST_REDIS_PASSWORD:}
+      database: 1
+
+app:
+  object-storage:
+    bucket: food-market-platform-test
+
+security:
+  cookie:
+    local-profile: true

@@ -41,6 +41,25 @@ paths:
         '200': {description: 组织认证治理分页, headers: {X-Request-Id: {$ref: '#/components/headers/RequestId'}}, content: {application/json: {schema: {$ref: '#/components/schemas/OrganizerCertificationGovernanceListResult'}}}}
         '401': {description: 未认证, headers: {X-Request-Id: {$ref: '#/components/headers/RequestId'}}, content: {application/json: {schema: {$ref: '#/components/schemas/ErrorResult'}}}}
         '403': {description: 无权限, headers: {X-Request-Id: {$ref: '#/components/headers/RequestId'}}, content: {application/json: {schema: {$ref: '#/components/schemas/ErrorResult'}}}}
+    post:
+      tags: [organizer-certification]
+      operationId: createOrganizer
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: {type: string, minLength: 1, maxLength: 128}
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {$ref: '#/components/schemas/CreateOrganizerRequest'}}
+      responses:
+        '201': {description: 主办组织已创建并绑定首位管理员, headers: {X-Request-Id: {$ref: '#/components/headers/RequestId'}, Idempotency-Replayed: {$ref: '#/components/headers/IdempotencyReplayed'}}, content: {application/json: {schema: {$ref: '#/components/schemas/OrganizerCreatedResult'}}}}
+        '400': {description: 参数无效, headers: {X-Request-Id: {$ref: '#/components/headers/RequestId'}}, content: {application/json: {schema: {$ref: '#/components/schemas/ErrorResult'}}}}
+        '401': {description: 未认证, headers: {X-Request-Id: {$ref: '#/components/headers/RequestId'}}, content: {application/json: {schema: {$ref: '#/components/schemas/ErrorResult'}}}}
+        '403': {description: 无权限, headers: {X-Request-Id: {$ref: '#/components/headers/RequestId'}}, content: {application/json: {schema: {$ref: '#/components/schemas/ErrorResult'}}}}
+        '404': {description: 目标账户不可访问, headers: {X-Request-Id: {$ref: '#/components/headers/RequestId'}}, content: {application/json: {schema: {$ref: '#/components/schemas/ErrorResult'}}}}
+        '409': {description: 冲突, headers: {X-Request-Id: {$ref: '#/components/headers/RequestId'}}, content: {application/json: {schema: {$ref: '#/components/schemas/ErrorResult'}}}}
   /organizers/{organizerRef}/certification:
     parameters:
       - name: organizerRef
@@ -193,21 +212,48 @@ paths:
         '200': {description: 认证失效成功, headers: {X-Request-Id: {$ref: '#/components/headers/RequestId'}, Idempotency-Replayed: {$ref: '#/components/headers/IdempotencyReplayed'}}, content: {application/json: {schema: {$ref: '#/components/schemas/OrganizerCertificationResult'}}}}
   /organizers/{organizerRef}/certification/materials/{materialRef}:
     parameters:
-      - name: organizerRef
-        in: path
-        required: true
-        schema: {type: string, pattern: '^org_[0-9a-f]{32}$'}
-      - name: materialRef
-        in: path
-        required: true
-        schema: {type: string, pattern: '^mat_[0-9a-f]{32}$'}
+    - name: organizerRef
+      in: path
+      required: true
+      schema: {type: string, pattern: '^org_[0-9a-f]{32}$'}
+    - name: materialRef
+      in: path
+      required: true
+      schema: {type: string, pattern: '^mat_[0-9a-f]{32}$'}
     get:
       tags: [organizer-certification]
       operationId: getOrganizerCertificationMaterialObject
       responses:
-        '200': {description: 受审计的私有材料对象, headers: {X-Request-Id: {$ref: '#/components/headers/RequestId'}}, content: {application/octet-stream: {schema: {type: string, format: binary}}}}
-        '404': {description: 中性不可访问, headers: {X-Request-Id: {$ref: '#/components/headers/RequestId'}}, content: {application/json: {schema: {$ref: '#/components/schemas/ErrorResult'}}}}
-        '503': {description: 对象或访问审计不可用, headers: {X-Request-Id: {$ref: '#/components/headers/RequestId'}}, content: {application/json: {schema: {$ref: '#/components/schemas/ErrorResult'}}}}
+        '200':
+          description: 受审计的私有材料对象
+          headers:
+            X-Request-Id: {$ref: '#/components/headers/RequestId'}
+            Cache-Control:
+              schema:
+                type: string
+                enum: [no-store]
+              description: Private originals must not be cached
+          content:
+            application/pdf:
+              schema: {type: string, format: binary}
+            image/jpeg:
+              schema: {type: string, format: binary}
+            image/png:
+              schema: {type: string, format: binary}
+        '404':
+          description: 中性不可访问
+          headers:
+            X-Request-Id: {$ref: '#/components/headers/RequestId'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResult'}
+        '503':
+          description: 对象或访问审计不可用
+          headers:
+            X-Request-Id: {$ref: '#/components/headers/RequestId'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResult'}
   /markets:
     get:
       tags: [market-lifecycle]
@@ -380,6 +426,46 @@ paths:
           schema: {type: string, minLength: 1, maxLength: 128}
       requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/MarketCommandRequest'}}}}
       responses: {'200': {description: 已开始市集终止, headers: {X-Request-Id: {$ref: '#/components/headers/RequestId'}, Idempotency-Replayed: {$ref: '#/components/headers/IdempotencyReplayed'}}, content: {application/json: {schema: {$ref: '#/components/schemas/MarketResult'}}}}}
+  /markets/{marketRef}/lifecycle-history:
+    get:
+      tags: [market-lifecycle]
+      operationId: listMarketLifecycleHistory
+      description: 仅当前所属组织的主办方管理员可读；先裁决范围，再分页查询。跨组织返回中性 404。
+      parameters:
+        - name: marketRef
+          in: path
+          required: true
+          schema: {type: string, pattern: '^mkt_[0-9a-f]{32}$'}
+        - name: pageNum
+          in: query
+          schema: {type: integer, minimum: 1, default: 1}
+        - name: pageSize
+          in: query
+          schema: {type: integer, minimum: 1, maximum: 100, default: 10}
+      responses:
+        '200': {description: 市集追加历史（occurredAt、historyRef 倒序）, headers: {X-Request-Id: {$ref: '#/components/headers/RequestId'}}, content: {application/json: {schema: {$ref: '#/components/schemas/MarketLifecycleHistoryListResult'}}}}
+        '403': {description: 角色无权访问, content: {application/json: {schema: {$ref: '#/components/schemas/ErrorResult'}}}}
+        '404': {description: 资源不存在或不在当前组织范围, content: {application/json: {schema: {$ref: '#/components/schemas/ErrorResult'}}}}
+  /markets/{marketRef}/publication-history:
+    get:
+      tags: [market-lifecycle]
+      operationId: listMarketPublicationHistory
+      description: 仅当前所属组织的主办方管理员可读；先裁决范围，再分页查询。跨组织返回中性 404。
+      parameters:
+        - name: marketRef
+          in: path
+          required: true
+          schema: {type: string, pattern: '^mkt_[0-9a-f]{32}$'}
+        - name: pageNum
+          in: query
+          schema: {type: integer, minimum: 1, default: 1}
+        - name: pageSize
+          in: query
+          schema: {type: integer, minimum: 1, maximum: 100, default: 10}
+      responses:
+        '200': {description: 市集追加历史（occurredAt、historyRef 倒序）, headers: {X-Request-Id: {$ref: '#/components/headers/RequestId'}}, content: {application/json: {schema: {$ref: '#/components/schemas/MarketPublicationHistoryListResult'}}}}
+        '403': {description: 角色无权访问, content: {application/json: {schema: {$ref: '#/components/schemas/ErrorResult'}}}}
+        '404': {description: 资源不存在或不在当前组织范围, content: {application/json: {schema: {$ref: '#/components/schemas/ErrorResult'}}}}
   /markets/{marketRef}/publication:
     parameters:
       - name: marketRef
@@ -410,7 +496,7 @@ paths:
           in: query
           required: false
           schema: {type: integer, minimum: 1, maximum: 100, default: 10}
-      responses: {'200': {description: 公共市集分页, headers: {X-Request-Id: {$ref: '#/components/headers/RequestId'}}, content: {application/json: {schema: {$ref: '#/components/schemas/PublicMarketListResult'}}}}}
+      responses: {'200': {description: 公共市集分页；事实结束后仅最小历史摘要，地点不再公开, headers: {Cache-Control: {schema: {type: string, enum: [no-store]}}, X-Request-Id: {$ref: '#/components/headers/RequestId'}}, content: {application/json: {schema: {$ref: '#/components/schemas/PublicMarketListResult'}}}}}
   /public/markets/{marketRef}:
     parameters:
       - name: marketRef
@@ -422,7 +508,7 @@ paths:
       operationId: getPublicMarket
       security: []
       responses:
-        '200': {description: 公共市集固定八字段, headers: {X-Request-Id: {$ref: '#/components/headers/RequestId'}}, content: {application/json: {schema: {$ref: '#/components/schemas/PublicMarketResult'}}}}
+        '200': {description: 公共市集固定八字段；事实结束后地点为空的最小历史摘要, headers: {Cache-Control: {schema: {type: string, enum: [no-store]}}, X-Request-Id: {$ref: '#/components/headers/RequestId'}}, content: {application/json: {schema: {$ref: '#/components/schemas/PublicMarketResult'}}}}
         '404': {description: 中性不可访问, headers: {X-Request-Id: {$ref: '#/components/headers/RequestId'}}, content: {application/json: {schema: {$ref: '#/components/schemas/ErrorResult'}}}}
 components:
   securitySchemes:
@@ -512,6 +598,38 @@ components:
       properties:
         conditionCodes: {type: array, maxItems: 50, items: {type: string, pattern: '^[A-Z0-9_.-]{1,64}$'}}
         materialCategoryCodes: {type: array, maxItems: 50, items: {type: string, pattern: '^MAT-[A-Z0-9]+-[0-9]{3}$'}}
+    CategoryQuotaRequest:
+      type: object
+      additionalProperties: false
+      required: [categoryName, quotaCount]
+      properties:
+        categoryName: {type: string, minLength: 1, maxLength: 64}
+        quotaCount: {type: integer, minimum: 1, maximum: 10000}
+    CategoryQuota:
+      type: object
+      additionalProperties: false
+      required: [categoryName, quotaCount]
+      properties:
+        categoryName: {type: string}
+        quotaCount: {type: integer}
+    RecruitmentInfo:
+      type: object
+      additionalProperties: false
+      properties:
+        feeSummary: {type: [string, 'null']}
+        operatingConditions: {type: [string, 'null']}
+        applicationOpenAt: {type: [string, 'null'], format: date-time}
+        applicationDeadlineAt: {type: [string, 'null'], format: date-time}
+        resultExpectedSummary: {type: [string, 'null']}
+        totalBoothSlots: {type: [integer, 'null']}
+        categoryQuotas: {type: array, items: {$ref: '#/components/schemas/CategoryQuota'}}
+        allowedMerchantTypes: {type: array, items: {type: string}}
+        recruitmentMode: {type: string}
+        inviteToken: {type: [string, 'null']}
+        approvedCount: {type: integer}
+        allocatedCount: {type: integer}
+        remainingSlots: {type: [integer, 'null']}
+        slotMeaningNotice: {type: string}
     CreateMarketRequest:
       type: object
       required: [displayName, categoryCode, regionCode, plannedStartAt, plannedEndAt, applicationPolicy]
@@ -524,6 +642,15 @@ components:
         plannedStartAt: {type: string, format: date-time}
         plannedEndAt: {type: string, format: date-time}
         applicationPolicy: {$ref: '#/components/schemas/MarketApplicationPolicyRequest'}
+        feeSummary: {type: [string, 'null'], maxLength: 1000}
+        operatingConditions: {type: [string, 'null'], maxLength: 2000}
+        applicationOpenAt: {type: [string, 'null'], format: date-time}
+        applicationDeadlineAt: {type: [string, 'null'], format: date-time}
+        resultExpectedSummary: {type: [string, 'null'], maxLength: 500}
+        totalBoothSlots: {type: [integer, 'null'], minimum: 1, maximum: 10000}
+        categoryQuotas: {oneOf: [{type: array, maxItems: 20, items: {$ref: '#/components/schemas/CategoryQuotaRequest'}}, {type: 'null'}]}
+        allowedMerchantTypes: {oneOf: [{type: array, maxItems: 2, items: {type: string, enum: [FIXED_FOOD_MERCHANT, FOOD_STALL]}}, {type: 'null'}]}
+        recruitmentMode: {type: [string, 'null'], enum: [PUBLIC_AND_INVITE, INVITE_ONLY]}
     UpdateMarketRequest:
       type: object
       required: [expectedVersion]
@@ -535,6 +662,15 @@ components:
         plannedStartAt: {type: [string, 'null'], format: date-time}
         plannedEndAt: {type: [string, 'null'], format: date-time}
         applicationPolicy: {$ref: '#/components/schemas/MarketApplicationPolicyRequest'}
+        feeSummary: {type: [string, 'null'], maxLength: 1000}
+        operatingConditions: {type: [string, 'null'], maxLength: 2000}
+        applicationOpenAt: {type: [string, 'null'], format: date-time}
+        applicationDeadlineAt: {type: [string, 'null'], format: date-time}
+        resultExpectedSummary: {type: [string, 'null'], maxLength: 500}
+        totalBoothSlots: {type: [integer, 'null'], minimum: 1, maximum: 10000}
+        categoryQuotas: {oneOf: [{type: array, maxItems: 20, items: {$ref: '#/components/schemas/CategoryQuotaRequest'}}, {type: 'null'}]}
+        allowedMerchantTypes: {oneOf: [{type: array, maxItems: 2, items: {type: string, enum: [FIXED_FOOD_MERCHANT, FOOD_STALL]}}, {type: 'null'}]}
+        recruitmentMode: {type: [string, 'null'], enum: [PUBLIC_AND_INVITE, INVITE_ONLY]}
     MarketCommandRequest:
       type: object
       required: [expectedVersion, reason]
@@ -594,6 +730,7 @@ components:
         marketVersion: {type: integer, format: int64, minimum: 0}
         reviewerAssignmentStatus: {type: string}
         applicationPolicy: {oneOf: [{$ref: '#/components/schemas/ApplicationPolicy'}, {type: 'null'}]}
+        recruitment: {oneOf: [{$ref: '#/components/schemas/RecruitmentInfo'}, {type: 'null'}]}
     MaterialMetadata:
       type: object
       additionalProperties: false
@@ -625,9 +762,8 @@ components:
     OrganizerCertificationGovernanceEntry:
       type: object
       additionalProperties: false
-      required: [organizerId, organizerRef, displayName, currentEffectStatus, version]
+      required: [organizerRef, displayName, currentEffectStatus, version]
       properties:
-        organizerId: {type: integer, format: int64}
         organizerRef: {type: string}
         displayName: {type: string}
         currentEffectStatus: {type: string}
@@ -735,3 +871,88 @@ components:
       additionalProperties: false
       required: [code, msg, data]
       properties: {code: {type: integer, const: 200}, msg: {type: string}, data: {$ref: '#/components/schemas/PublicMarketListVO'}}
+    MarketLifecycleHistory:
+      type: object
+      additionalProperties: false
+      required: [historyRef, marketRef, transitionCode, fromLifecycleStatus, toLifecycleStatus, fromApplicationStatus, toApplicationStatus, reasonCode, reasonText, actorAccountRef, occurredAt, version, auditRef]
+      properties:
+        historyRef: {type: string}
+        marketRef: {type: string}
+        transitionCode: {type: string}
+        fromLifecycleStatus: {type: [string, 'null']}
+        toLifecycleStatus: {type: string}
+        fromApplicationStatus: {type: [string, 'null']}
+        toApplicationStatus: {type: string}
+        reasonCode: {type: [string, 'null']}
+        reasonText: {type: [string, 'null']}
+        actorAccountRef: {type: string}
+        occurredAt: {type: string, format: date-time}
+        version: {type: integer, format: int64}
+        auditRef: {type: string}
+    MarketLifecycleHistoryListVO:
+      type: object
+      additionalProperties: false
+      required: [records, total, pageNum, pageSize, pages]
+      properties:
+        records: {type: array, items: {$ref: '#/components/schemas/MarketLifecycleHistory'}}
+        total: {type: integer, format: int64}
+        pageNum: {type: integer}
+        pageSize: {type: integer}
+        pages: {type: integer}
+    MarketLifecycleHistoryListResult:
+      type: object
+      additionalProperties: false
+      required: [code, msg, data]
+      properties: {code: {type: integer, const: 200}, msg: {type: string}, data: {$ref: '#/components/schemas/MarketLifecycleHistoryListVO'}}
+    MarketPublicationHistory:
+      type: object
+      additionalProperties: false
+      required: [historyRef, marketRef, actionCode, fromPublicStatus, toPublicStatus, reasonCode, reasonText, actorAccountRef, occurredAt, auditRef]
+      properties:
+        historyRef: {type: string}
+        marketRef: {type: string}
+        actionCode: {type: string}
+        fromPublicStatus: {type: [string, 'null']}
+        toPublicStatus: {type: string}
+        reasonCode: {type: [string, 'null']}
+        reasonText: {type: [string, 'null']}
+        actorAccountRef: {type: string}
+        occurredAt: {type: string, format: date-time}
+        auditRef: {type: string}
+    MarketPublicationHistoryListVO:
+      type: object
+      additionalProperties: false
+      required: [records, total, pageNum, pageSize, pages]
+      properties:
+        records: {type: array, items: {$ref: '#/components/schemas/MarketPublicationHistory'}}
+        total: {type: integer, format: int64}
+        pageNum: {type: integer}
+        pageSize: {type: integer}
+        pages: {type: integer}
+    MarketPublicationHistoryListResult:
+      type: object
+      additionalProperties: false
+      required: [code, msg, data]
+      properties: {code: {type: integer, const: 200}, msg: {type: string}, data: {$ref: '#/components/schemas/MarketPublicationHistoryListVO'}}
+    CreateOrganizerRequest:
+      type: object
+      additionalProperties: false
+      required: [displayName, adminAccountRef]
+      properties:
+        displayName: {type: string, minLength: 1, maxLength: 200}
+        adminAccountRef: {type: string, pattern: '^acct_[0-9a-f]{32}$'}
+    OrganizerCreatedVO:
+      type: object
+      additionalProperties: false
+      required: [organizerRef, displayName, adminAccountRef, adminMemberRef, createdAt]
+      properties:
+        organizerRef: {type: string, pattern: '^org_[0-9a-f]{32}$'}
+        displayName: {type: string}
+        adminAccountRef: {type: string, pattern: '^acct_[0-9a-f]{32}$'}
+        adminMemberRef: {type: [string, 'null']}
+        createdAt: {type: string, format: date-time}
+    OrganizerCreatedResult:
+      type: object
+      additionalProperties: false
+      required: [code, msg, data]
+      properties: {code: {type: integer, const: 200}, msg: {type: string}, data: {$ref: '#/components/schemas/OrganizerCreatedVO'}}

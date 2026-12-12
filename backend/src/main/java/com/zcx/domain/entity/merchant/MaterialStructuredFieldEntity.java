@@ -14,8 +14,8 @@ public class MaterialStructuredFieldEntity {
     private Long merchantMaterialId;
     private String fieldCode;
     private String fieldValueSummary;
-    private String fieldValueSha256;
-    private String aiOriginalValueSummary;
+
+
     private Boolean manuallyConfirmed;
     private Long correctedByAccountId;
     private LocalDateTime correctedAt;

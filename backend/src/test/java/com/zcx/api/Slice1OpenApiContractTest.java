@@ -12,7 +12,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** Slice 1 正式 OpenAPI 的 21 路径/24 操作和公共八字段门禁。 */
+/** Slice 1 正式 OpenAPI 的 23 路径/26 操作和公共八字段门禁。 */
 class Slice1OpenApiContractTest {
 
     private static final Path OPENAPI = Path.of("src/main/resources/openapi/slice-1.yaml");
@@ -23,12 +23,12 @@ class Slice1OpenApiContractTest {
         Object parsed = new Yaml().load(yaml);
         assertTrue(parsed instanceof java.util.Map<?, ?>);
         Map<?, ?> document = (Map<?, ?>) parsed;
-        assertEquals(21, ((Map<?, ?>) document.get("paths")).size());
+        assertEquals(23, ((Map<?, ?>) document.get("paths")).size());
         Map<?, ?> components = (Map<?, ?>) document.get("components");
         Map<?, ?> schemas = (Map<?, ?>) components.get("schemas");
         assertLocalRefsResolve(document, schemas);
         List<String> operationIds = List.of(
-                "listOrganizerCertificationGovernance", "getOrganizerCertification",
+                "listOrganizerCertificationGovernance", "createOrganizer", "getOrganizerCertification",
                 "submitOrganizerCertificationFirst", "listOrganizerCertificationHistory",
                 "submitOrganizerCertificationCorrection", "submitOrganizerCertificationNormalUpdate",
                 "submitOrganizerCertificationReauthentication", "decideOrganizerCertification",
@@ -36,11 +36,12 @@ class Slice1OpenApiContractTest {
                 "listMarkets", "createMarket", "getMarket", "updateMarketConfiguration",
                 "openMarketApplication", "stopMarketApplication", "markMarketReadyToStart",
                 "startMarketFact", "endMarketFact", "cancelMarketBeforeStart",
-                "terminateStartedMarket", "changeMarketPublication", "listPublicMarkets", "getPublicMarket");
+                "terminateStartedMarket", "changeMarketPublication",
+                "listMarketLifecycleHistory", "listMarketPublicationHistory", "listPublicMarkets", "getPublicMarket");
         assertTrue(yaml.startsWith("openapi: 3.1.0"));
         assertTrue(yaml.contains("version: 1.0.0-slice1"));
-        assertEquals(24, yaml.lines().filter(line -> line.strip().startsWith("operationId:")).count());
-        assertEquals(21, yaml.lines().filter(line -> line.startsWith("  /")).count());
+        assertEquals(27, yaml.lines().filter(line -> line.strip().startsWith("operationId:")).count());
+        assertEquals(23, yaml.lines().filter(line -> line.startsWith("  /")).count());
         assertTrue(operationIds.stream().allMatch(yaml::contains));
         assertTrue(yaml.contains("bearerAuth"));
         assertTrue(yaml.contains("Idempotency-Key"));
@@ -48,6 +49,7 @@ class Slice1OpenApiContractTest {
         assertTrue(yaml.contains("marketRef"));
         assertTrue(yaml.contains("demoDataFlag"));
         assertFalse(yaml.contains("tenantId"));
+        assertFalse(yaml.contains("organizerId"));
         assertFalse(yaml.contains("merchantApplication"));
         assertTrue(yaml.contains("name: pageNum"));
         assertTrue(yaml.contains("name: pageSize"));

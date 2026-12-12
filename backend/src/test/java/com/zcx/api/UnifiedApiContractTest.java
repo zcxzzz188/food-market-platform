@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.zcx.common.api.Result;
 import com.zcx.common.exception.ErrorCode;
 import com.zcx.controller.audit.AuditHistoryController;
+import com.zcx.controller.identity.AccountGovernanceController;
 import com.zcx.controller.identity.IdentityAuthController;
 import com.zcx.controller.identity.IdentityContextController;
 import com.zcx.controller.market.MarketAuthorizationController;
@@ -12,6 +13,7 @@ import com.zcx.controller.market.MarketLifecycleController;
 import com.zcx.controller.market.ReviewerAssignmentController;
 import com.zcx.controller.notice.NoticeController;
 import com.zcx.controller.organization.OrganizerCertificationController;
+import com.zcx.controller.organization.OrganizerInvitationController;
 import com.zcx.controller.organization.OrganizerMemberController;
 import com.zcx.domain.dto.market.MarketQueryDTO;
 import com.zcx.domain.dto.notice.NotificationQueryDTO;
@@ -33,6 +35,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** 统一响应、错误码、分页默认值和 Controller 注入边界门禁。 */
 class UnifiedApiContractTest {
+
+    @Test
+    void organizerGovernanceOmitsInternalIdAndNoticeValidatesPathParameters() {
+        assertFalse(Arrays.stream(com.zcx.domain.vo.organization.OrganizerCertificationViews.GovernanceEntry.class
+                .getRecordComponents()).anyMatch(component -> component.getName().equals("organizerId")));
+        assertNotNull(NoticeController.class.getAnnotation(org.springframework.validation.annotation.Validated.class));
+    }
 
     @Test
     void resultHasExactlyCodeMsgAndDataAndErrorDataIsNull() throws Exception {
@@ -85,10 +94,11 @@ class UnifiedApiContractTest {
 
     @Test
     void controllersUseResourceInjectionAndDoNotDependOnMappers() {
-        List<Class<?>> controllers = List.of(AuditHistoryController.class, IdentityAuthController.class,
-                IdentityContextController.class, MarketAuthorizationController.class,
+        List<Class<?>> controllers = List.of(AuditHistoryController.class, AccountGovernanceController.class,
+                IdentityAuthController.class, IdentityContextController.class, MarketAuthorizationController.class,
                 MarketLifecycleController.class, ReviewerAssignmentController.class, NoticeController.class,
-                OrganizerCertificationController.class, OrganizerMemberController.class);
+                OrganizerCertificationController.class, OrganizerInvitationController.class,
+                OrganizerMemberController.class);
         for (Class<?> controller : controllers) {
             for (Field field : controller.getDeclaredFields()) {
                 if (Modifier.isStatic(field.getModifiers())) {

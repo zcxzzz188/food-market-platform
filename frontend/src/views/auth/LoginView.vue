@@ -4,6 +4,7 @@ import { navigate } from '../../router/index.js'
 import { login, authState } from '../../stores/auth.js'
 import { errorText } from '../../shared/view.js'
 
+const props = defineProps({ route: { type: Object, default: () => ({}) } })
 const form = reactive({ loginIdentifier: '', password: '' })
 const submitted = ref(false)
 
@@ -12,7 +13,7 @@ async function submit() {
   try {
     await login({ ...form })
     form.password = ''
-    navigate('/')
+    navigate(props.route?.redirect || '/')
   } catch {
     // 服务端错误已由下方统一转换为中性提示。
   }
@@ -43,6 +44,7 @@ async function submit() {
           {{ authState.loading ? '正在验证…' : '登录工作台' }}
         </button>
       </form>
+      <p style="margin-top: 20px"><a href="#/public/markets">免登录浏览活动期市集</a></p>
     </section>
   </main>
 </template>

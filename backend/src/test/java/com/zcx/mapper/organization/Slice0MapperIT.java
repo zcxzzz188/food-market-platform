@@ -18,8 +18,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** 真实 MySQL 上验证 V2 锚点、复合范围查询和实体投影映射。 */
 @SpringBootTest
-@ActiveProfiles("local")
-class Slice0MapperIT {
+@ActiveProfiles("it")
+class Slice0MapperIT extends com.zcx.support.IsolatedTestDatabaseGuard {
 
     @Autowired
     private UserAccountMapper userAccountMapper;
@@ -36,7 +36,7 @@ class Slice0MapperIT {
         UserAccount target = account("target");
         Organizer organizer = new Organizer();
         OrganizerMember member = new OrganizerMember();
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = LocalDateTime.now(java.time.ZoneOffset.UTC);
         try {
             assertEquals(1, userAccountMapper.insert(operator));
             assertEquals(1, userAccountMapper.insert(target));
@@ -89,7 +89,7 @@ class Slice0MapperIT {
         account.setLoginIdentifier("slice0-it-" + suffix + "-" + UUID.randomUUID());
         account.setPasswordHash("hash-not-secret");
         account.setAccountStatusCode("ACTIVE");
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = LocalDateTime.now(java.time.ZoneOffset.UTC);
         account.setCreatedAt(now);
         account.setUpdatedAt(now);
         return account;

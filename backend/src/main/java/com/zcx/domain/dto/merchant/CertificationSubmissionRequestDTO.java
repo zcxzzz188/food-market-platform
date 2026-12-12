@@ -18,6 +18,9 @@ public class CertificationSubmissionRequestDTO {
     @Pattern(regexp = "FIRST|CORRECTION|NORMAL_UPDATE|REAUTHENTICATION")
     private String processKindCode;
 
+    /** 主体认证须明确经办授权是否触发；人工审核仍须核对本人/代理关系。 */
+    private Boolean agencyProofRequired;
+
     @NotEmpty
     @Size(max = 20)
     private List<@Valid CertificationMaterialRequestDTO> materials;

@@ -18,7 +18,19 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class Slice2ControllerMappingTest {
 
     private static final Set<String> PATHS = Set.of(
+            "/api/v1/merchants",
+            "/api/v1/merchants/onboarding/ocr-prefill",
+            "/api/v1/merchants/onboarding/submissions",
+            "/api/v1/merchants/{merchantRef}/review-workbench",
+            "/api/v1/merchants/{merchantRef}/review-workbench/decisions",
+            "/api/v1/merchants/{merchantRef}/review-workbench/assign",
+            "/api/v1/merchants/{merchantRef}/review-workbench/report-dispute",
+            "/api/v1/merchants/certification-todos/handover",
             "/api/v1/merchants/registrations",
+            "/api/v1/merchants/{merchantRef}/registration-completion",
+            "/api/v1/merchants/{merchantRef}/certifications/current",
+            "/api/v1/merchants/{merchantRef}/certifications/files/{fileRef}",
+            "/api/v1/merchants/{merchantRef}/certification-summary",
             "/api/v1/merchants/{merchantRef}/profile-correction-requests",
             "/api/v1/merchants/{merchantRef}/subject-certifications/submissions",
             "/api/v1/merchants/{merchantRef}/qualification-certifications/submissions",
@@ -44,9 +56,9 @@ class Slice2ControllerMappingTest {
         long operations = handlerMapping.getHandlerMethods().keySet().stream()
                 .filter(info -> info.getPatternValues().stream().anyMatch(PATHS::contains))
                 .count();
-        assertEquals(9, operations);
+        assertEquals(21, operations);
         assertTrue(handlerMapping.getHandlerMethods().keySet().stream()
-                .noneMatch(info -> info.getPatternValues().contains(
+                .anyMatch(info -> info.getPatternValues().contains(
                         "/api/v1/merchants/{merchantRef}/certification-summary")));
     }
 }

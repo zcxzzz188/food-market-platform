@@ -7,10 +7,12 @@ import com.github.pagehelper.PageHelper;
 import com.github.pagehelper.PageInfo;
 import com.zcx.common.exception.ApiExceptions;
 import com.zcx.common.ref.ExternalRefGenerator;
+import com.zcx.domain.dto.market.CategoryQuotaRequest;
 import com.zcx.domain.dto.market.CreateMarketRequest;
 import com.zcx.domain.dto.market.MarketApplicationPolicyRequest;
 import com.zcx.domain.dto.market.MarketCommandRequest;
 import com.zcx.domain.dto.market.MarketQueryDTO;
+import com.zcx.domain.dto.market.MarketHistoryQueryDTO;
 import com.zcx.domain.dto.market.MarketPublicationRequest;
 import com.zcx.domain.dto.market.PublicMarketQueryDTO;
 import com.zcx.domain.dto.market.UpdateMarketRequest;
@@ -39,6 +41,7 @@ import com.zcx.service.notice.NoticeService;
 import com.zcx.service.notice.PostCommitSupportService;
 import com.zcx.service.notice.TodoService;
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -67,6 +70,7 @@ public class MarketLifecycleServiceImpl implements com.zcx.service.market.Market
     private final PostCommitSupportService postCommitSupportService;
     private final ExternalRefGenerator externalRefGenerator;
     private final ObjectMapper objectMapper;
+    private final com.zcx.service.admission.ActivityAdmissionService admissionService;
 
     public MarketLifecycleServiceImpl(
             ScopeGuard scopeGuard,
@@ -82,7 +86,8 @@ public class MarketLifecycleServiceImpl implements com.zcx.service.market.Market
             TodoService todoService,
             PostCommitSupportService postCommitSupportService,
             ExternalRefGenerator externalRefGenerator,
-            ObjectMapper objectMapper) {
+            ObjectMapper objectMapper,
+            @Lazy com.zcx.service.admission.ActivityAdmissionService admissionService) {
         this.scopeGuard = scopeGuard;
         this.foodMarketMapper = foodMarketMapper;
         this.policyMapper = policyMapper;
@@ -97,6 +102,7 @@ public class MarketLifecycleServiceImpl implements com.zcx.service.market.Market
         this.postCommitSupportService = postCommitSupportService;
         this.externalRefGenerator = externalRefGenerator;
         this.objectMapper = objectMapper;
+        this.admissionService = admissionService;
     }
 
     @Override
@@ -128,6 +134,41 @@ public class MarketLifecycleServiceImpl implements com.zcx.service.market.Market
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public MarketViews.LifecycleHistoryListVO lifecycleHistory(SecurityPrincipal principal, String marketRef,
+                                                               MarketHistoryQueryDTO query) {
+        ScopeGuard.MarketScope scope = scopeGuard.requireMarketAdmin(principal, marketRef);
+        requireSlice1(scope.market());
+        PageHelper.startPage(query.getPageNum(), query.getPageSize());
+        List<MarketLifecycleHistory> rows = lifecycleHistoryMapper.listByMarket(marketRef);
+        PageInfo<MarketLifecycleHistory> page = new PageInfo<>(rows);
+        return new MarketViews.LifecycleHistoryListVO(rows.stream().map(row ->
+                new MarketViews.LifecycleHistory(row.getHistoryRef(), row.getMarketRef(), row.getTransitionCode(),
+                        row.getFromLifecycleStatus(), row.getToLifecycleStatus(), row.getFromApplicationStatus(),
+                        row.getToApplicationStatus(), row.getReasonCode(), row.getReasonText(),
+                        row.getActorAccountRef(), row.getOccurredAt(), row.getVersion(),
+                        row.getAuditRef())).toList(),
+                page.getTotal(), page.getPageNum(), page.getPageSize(), page.getPages());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public MarketViews.PublicationHistoryListVO publicationHistory(SecurityPrincipal principal, String marketRef,
+                                                               MarketHistoryQueryDTO query) {
+        ScopeGuard.MarketScope scope = scopeGuard.requireMarketAdmin(principal, marketRef);
+        requireSlice1(scope.market());
+        PageHelper.startPage(query.getPageNum(), query.getPageSize());
+        List<MarketPublicationHistory> rows = publicationHistoryMapper.listByMarket(marketRef);
+        PageInfo<MarketPublicationHistory> page = new PageInfo<>(rows);
+        return new MarketViews.PublicationHistoryListVO(rows.stream().map(row ->
+                new MarketViews.PublicationHistory(row.getHistoryRef(), row.getMarketRef(), row.getActionCode(),
+                        row.getFromPublicStatus(), row.getToPublicStatus(), row.getReasonCode(),
+                        row.getReasonText(), row.getActorAccountRef(), row.getOccurredAt(),
+                        row.getAuditRef())).toList(),
+                page.getTotal(), page.getPageNum(), page.getPageSize(), page.getPages());
+    }
+
+    @Override
     @Transactional
     public ServiceResult<MarketViews.Market> create(SecurityPrincipal principal,
                                                      CreateMarketRequest request,
@@ -147,7 +188,10 @@ public class MarketLifecycleServiceImpl implements com.zcx.service.market.Market
             return new ServiceResult<>(get(principal, ref), true);
         }
         validateTimes(request.getPlannedStartAt(), request.getPlannedEndAt());
-        LocalDateTime now = LocalDateTime.now();
+        validateRecruitment(request.getPlannedEndAt(), request.getApplicationOpenAt(),
+                request.getApplicationDeadlineAt(), request.getTotalBoothSlots(),
+                request.getCategoryQuotas(), request.getAllowedMerchantTypes(), request.getRecruitmentMode());
+        LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
         FoodMarket market = new FoodMarket();
         market.setMarketRef(externalRefGenerator.generate("mkt"));
         market.setOrganizerId(scope.organizer().getId());
@@ -156,20 +200,25 @@ public class MarketLifecycleServiceImpl implements com.zcx.service.market.Market
         market.setVersion(0L);
         market.setCreatedAt(now);
         market.setUpdatedAt(now);
-        market.setSlice1DisplayName(request.getDisplayName());
-        market.setSlice1CategoryCode(request.getCategoryCode());
-        market.setSlice1RegionCode(request.getRegionCode());
-        market.setSlice1VenueSummary(request.getVenueSummary());
-        market.setSlice1PlannedStartAt(request.getPlannedStartAt());
-        market.setSlice1PlannedEndAt(request.getPlannedEndAt());
-        market.setSlice1LifecycleStatus("CREATED_NOT_OPEN");
-        market.setSlice1ApplicationStatus("NOT_OPEN");
-        market.setSlice1PublicStatus("UNPUBLISHED");
-        market.setSlice1DemoDataFlag(false);
-        market.setSlice1MarketVersion(0L);
-        market.setSlice1CreatedByAccountRef(principal.accountRef());
-        market.setSlice1CreatedAt(now);
-        market.setSlice1UpdatedAt(now);
+        market.setCategoryCode(request.getCategoryCode());
+        market.setRegionCode(request.getRegionCode());
+        market.setVenueSummary(request.getVenueSummary());
+        market.setPlannedStartAt(request.getPlannedStartAt());
+        market.setPlannedEndAt(request.getPlannedEndAt());
+        market.setLifecycleStatus("CREATED_NOT_OPEN");
+        market.setApplicationStatus("NOT_OPEN");
+        market.setPublicStatus("UNPUBLISHED");
+        market.setDemoDataFlag(false);
+        market.setRecruitmentFeeSummary(trimOrNull(request.getFeeSummary()));
+        market.setRecruitmentOperatingConditions(trimOrNull(request.getOperatingConditions()));
+        market.setRecruitmentApplicationOpenAt(request.getApplicationOpenAt());
+        market.setRecruitmentApplicationDeadlineAt(request.getApplicationDeadlineAt());
+        market.setRecruitmentResultExpectedSummary(trimOrNull(request.getResultExpectedSummary()));
+        market.setRecruitmentTotalBoothSlots(request.getTotalBoothSlots());
+        market.setRecruitmentCategoryQuotasJson(toQuotasJson(request.getCategoryQuotas()));
+        market.setRecruitmentAllowedMerchantTypesJson(toAllowedTypesJson(request.getAllowedMerchantTypes()));
+        market.setRecruitmentMode(request.getRecruitmentMode() == null ? "PUBLIC_AND_INVITE" : request.getRecruitmentMode());
+        market.setRecruitmentInviteToken(externalRefGenerator.generate("minv"));
         if (foodMarketMapper.insertSlice1(market) != 1) {
             throw ApiExceptions.dependencyUnavailable();
         }
@@ -185,10 +234,11 @@ public class MarketLifecycleServiceImpl implements com.zcx.service.market.Market
                 idempotency.requestFingerprint(), "FOOD_MARKET", market.getMarketRef(), now));
         appendLifecycleHistory(market, null, "CREATED_NOT_OPEN", null, "NOT_OPEN", "MARKET_CREATED",
                 null, principal.accountRef(), now, 0L, auditRef);
+        String createdEventKey = market.getMarketRef() + ":CREATED:v0";
         todoService.createRequired(new TodoService.TodoCommand(principal.accountId(), scope.organizer().getId(),
-                market.getId(), market.getMarketRef(), "MARKET_REVIEW_ASSIGNMENT",
+                market.getId(), createdEventKey, "MARKET_REVIEW_ASSIGNMENT",
                 "市集审核责任待配置", "请确认该市集的现场审核责任人和后续开市条件。", null));
-        scheduleNotification(principal, scope.organizer().getId(), market.getId(), market.getMarketRef(),
+        scheduleNotification(principal, scope.organizer().getId(), market.getId(), createdEventKey,
                 "市集已创建", "市集已进入未开放状态。");
         return new ServiceResult<>(toView(market, organizerRef), false);
     }
@@ -206,36 +256,78 @@ public class MarketLifecycleServiceImpl implements com.zcx.service.market.Market
         if (idempotency.replayed()) {
             return new ServiceResult<>(toView(current, scope.organizer().getOrganizerRef()), true);
         }
-        if (value(current.getSlice1MarketVersion()) != value(request.getExpectedVersion())) {
+        if (value(current.getVersion()) != value(request.getExpectedVersion())) {
             throw ApiExceptions.concurrencyConflict();
         }
-        if (!Set.of("CREATED_NOT_OPEN", "WAITING_TO_START").contains(current.getSlice1LifecycleStatus())
-                || "OPEN".equals(current.getSlice1ApplicationStatus())) {
+        if (!Set.of("CREATED_NOT_OPEN", "WAITING_TO_START").contains(current.getLifecycleStatus())
+                || "OPEN".equals(current.getApplicationStatus())) {
             throw ApiExceptions.businessPrecondition("MARKET_CONFIGURATION_NOT_EDITABLE");
         }
         if (request.getPlannedStartAt() != null) {
-            current.setSlice1PlannedStartAt(request.getPlannedStartAt());
+            current.setPlannedStartAt(request.getPlannedStartAt());
         }
         if (request.getPlannedEndAt() != null) {
-            current.setSlice1PlannedEndAt(request.getPlannedEndAt());
+            current.setPlannedEndAt(request.getPlannedEndAt());
         }
-        validateTimes(current.getSlice1PlannedStartAt(), current.getSlice1PlannedEndAt());
+        validateTimes(current.getPlannedStartAt(), current.getPlannedEndAt());
         if (request.getDisplayName() != null) {
-            current.setSlice1DisplayName(request.getDisplayName());
+            current.setDisplayName(request.getDisplayName());
         }
         if (request.getVenueSummary() != null) {
-            current.setSlice1VenueSummary(request.getVenueSummary());
+            current.setVenueSummary(request.getVenueSummary());
         }
-        LocalDateTime now = LocalDateTime.now();
-        long expected = value(current.getSlice1MarketVersion());
-        current.setSlice1MarketVersion(expected + 1);
-        current.setSlice1UpdatedAt(now);
+        if (request.getFeeSummary() != null) {
+            current.setRecruitmentFeeSummary(trimOrNull(request.getFeeSummary()));
+        }
+        if (request.getOperatingConditions() != null) {
+            current.setRecruitmentOperatingConditions(trimOrNull(request.getOperatingConditions()));
+        }
+        if (request.getApplicationOpenAt() != null) {
+            current.setRecruitmentApplicationOpenAt(request.getApplicationOpenAt());
+        }
+        if (request.getApplicationDeadlineAt() != null) {
+            current.setRecruitmentApplicationDeadlineAt(request.getApplicationDeadlineAt());
+        }
+        if (request.getResultExpectedSummary() != null) {
+            current.setRecruitmentResultExpectedSummary(trimOrNull(request.getResultExpectedSummary()));
+        }
+        if (request.getTotalBoothSlots() != null) {
+            current.setRecruitmentTotalBoothSlots(request.getTotalBoothSlots());
+        }
+        if (request.getCategoryQuotas() != null) {
+            current.setRecruitmentCategoryQuotasJson(toQuotasJson(request.getCategoryQuotas()));
+        }
+        if (request.getAllowedMerchantTypes() != null) {
+            current.setRecruitmentAllowedMerchantTypesJson(toAllowedTypesJson(request.getAllowedMerchantTypes()));
+        }
+        if (request.getRecruitmentMode() != null) {
+            current.setRecruitmentMode(request.getRecruitmentMode());
+        }
+        if (current.getRecruitmentInviteToken() == null || current.getRecruitmentInviteToken().isBlank()) {
+            current.setRecruitmentInviteToken(externalRefGenerator.generate("minv"));
+        }
+        validateRecruitment(current.getPlannedEndAt(), current.getRecruitmentApplicationOpenAt(),
+                current.getRecruitmentApplicationDeadlineAt(), current.getRecruitmentTotalBoothSlots(),
+                fromQuotasJson(current.getRecruitmentCategoryQuotasJson()).stream()
+                        .map(q -> {
+                            CategoryQuotaRequest item = new CategoryQuotaRequest();
+                            item.setCategoryName(q.categoryName());
+                            item.setQuotaCount(q.quotaCount());
+                            return item;
+                        }).toList(),
+                fromAllowedTypesJson(current.getRecruitmentAllowedMerchantTypesJson()),
+                current.getRecruitmentMode());
+        LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
+        long expected = value(current.getVersion());
+        current.setVersion(expected + 1);
+        current.setUpdatedAt(now);
         if (foodMarketMapper.updateSlice1(current, expected) != 1) {
             throw ApiExceptions.concurrencyConflict();
         }
         if (request.getApplicationPolicy() != null) {
             updatePolicy(marketRef, request.getApplicationPolicy(), principal.accountRef(), now);
         }
+        admissionService.marketBasisChanged(principal, marketRef);
         recordAudit(idempotency, new AuditEvent(
                 externalRefGenerator.generate("evt"), "HUMAN", principal.accountId(), roleCode(principal),
                 scope.organizer().getId(), current.getId(), "MARKET_CONFIGURATION_UPDATED", "FOOD_MARKET",
@@ -258,16 +350,16 @@ public class MarketLifecycleServiceImpl implements com.zcx.service.market.Market
         if (idempotency.replayed()) {
             return new ServiceResult<>(toView(current, scope.organizer().getOrganizerRef()), true);
         }
-        if (value(current.getSlice1MarketVersion()) != value(request.getExpectedVersion())) {
+        if (value(current.getVersion()) != value(request.getExpectedVersion())) {
             throw ApiExceptions.concurrencyConflict();
         }
-        LocalDateTime now = request.getOccurredAt() == null ? LocalDateTime.now() : request.getOccurredAt();
-        String fromLifecycle = current.getSlice1LifecycleStatus();
-        String fromApplication = current.getSlice1ApplicationStatus();
+        LocalDateTime now = request.getOccurredAt() == null ? LocalDateTime.now(ZoneOffset.UTC) : request.getOccurredAt();
+        String fromLifecycle = current.getLifecycleStatus();
+        String fromApplication = current.getApplicationStatus();
         applyCommand(current, command, organizerRef(scope), now);
-        long expected = value(current.getSlice1MarketVersion());
-        current.setSlice1MarketVersion(expected + 1);
-        current.setSlice1UpdatedAt(now);
+        long expected = value(current.getVersion());
+        current.setVersion(expected + 1);
+        current.setUpdatedAt(now);
         if (foodMarketMapper.updateSlice1(current, expected) != 1) {
             throw ApiExceptions.concurrencyConflict();
         }
@@ -276,14 +368,15 @@ public class MarketLifecycleServiceImpl implements com.zcx.service.market.Market
                 scope.organizer().getId(), current.getId(), "MARKET_" + command, "FOOD_MARKET", marketRef,
                 "SUCCESS", command, request.getReason(), idempotency.scope(), idempotency.keyHash(),
                 idempotency.requestFingerprint(), "FOOD_MARKET", marketRef, now));
-        appendLifecycleHistory(current, fromLifecycle, current.getSlice1LifecycleStatus(), fromApplication,
-                current.getSlice1ApplicationStatus(), command, null, principal.accountRef(), now,
-                current.getSlice1MarketVersion(), auditRef);
+        appendLifecycleHistory(current, fromLifecycle, current.getLifecycleStatus(), fromApplication,
+                current.getApplicationStatus(), command, null, principal.accountRef(), now,
+                current.getVersion(), auditRef);
+        String commandEventKey = marketRef + ":" + command + ":v" + current.getVersion();
         todoService.createRequired(new TodoService.TodoCommand(principal.accountId(), scope.organizer().getId(),
-                current.getId(), marketRef, "MARKET_COMMAND_RECORDED", "市集现场命令责任待确认",
+                current.getId(), commandEventKey, "MARKET_COMMAND_RECORDED", "市集现场命令责任待确认",
                 "请确认市集命令已在现场执行并完成后续责任闭环。", null));
-        scheduleNotification(principal, scope.organizer().getId(), current.getId(), marketRef,
-                "市集状态已更新", "市集已执行人工状态命令。");
+        scheduleNotification(principal, scope.organizer().getId(), current.getId(), commandEventKey,
+                "市集状态已更新", "市集已执行人工状态命令（" + command + "）。");
         return new ServiceResult<>(toView(current, scope.organizer().getOrganizerRef()), false);
     }
 
@@ -300,28 +393,31 @@ public class MarketLifecycleServiceImpl implements com.zcx.service.market.Market
         if (idempotency.replayed()) {
             return new ServiceResult<>(toView(current, scope.organizer().getOrganizerRef()), true);
         }
-        if (value(current.getSlice1MarketVersion()) != value(request.getExpectedVersion())) {
+        if (value(current.getVersion()) != value(request.getExpectedVersion())) {
             throw ApiExceptions.concurrencyConflict();
         }
-        String from = current.getSlice1PublicStatus();
+        String from = current.getPublicStatus();
         if ("PUBLISH".equals(request.getAction())) {
             if (!Set.of("UNPUBLISHED", "WITHDRAWN").contains(from)
-                    || Set.of("CANCELED", "TERMINATED").contains(current.getSlice1LifecycleStatus())) {
+                    || Set.of("CANCELED", "TERMINATED").contains(current.getLifecycleStatus())) {
                 throw ApiExceptions.businessPrecondition("MARKET_PUBLICATION_NOT_ALLOWED");
             }
-            current.setSlice1PublicStatus("PUBLISHED");
+            if (!"FACT_ENDED".equals(current.getLifecycleStatus())) {
+                requireApprovedCertification(scope.organizer().getOrganizerRef());
+            }
+            current.setPublicStatus("PUBLISHED");
         } else if ("WITHDRAW".equals(request.getAction())) {
             if (!"PUBLISHED".equals(from)) {
                 throw ApiExceptions.businessPrecondition("MARKET_WITHDRAW_NOT_ALLOWED");
             }
-            current.setSlice1PublicStatus("WITHDRAWN");
+            current.setPublicStatus("WITHDRAWN");
         } else {
             throw ApiExceptions.validation("公开状态命令无效。");
         }
-        LocalDateTime now = LocalDateTime.now();
-        long expected = value(current.getSlice1MarketVersion());
-        current.setSlice1MarketVersion(expected + 1);
-        current.setSlice1UpdatedAt(now);
+        LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
+        long expected = value(current.getVersion());
+        current.setVersion(expected + 1);
+        current.setUpdatedAt(now);
         if (foodMarketMapper.updateSlice1(current, expected) != 1) {
             throw ApiExceptions.concurrencyConflict();
         }
@@ -336,7 +432,7 @@ public class MarketLifecycleServiceImpl implements com.zcx.service.market.Market
         history.setMarketRef(marketRef);
         history.setActionCode(request.getAction());
         history.setFromPublicStatus(from);
-        history.setToPublicStatus(current.getSlice1PublicStatus());
+        history.setToPublicStatus(current.getPublicStatus());
         history.setReasonText(request.getReason());
         history.setActorAccountRef(principal.accountRef());
         history.setOccurredAt(now);
@@ -351,7 +447,7 @@ public class MarketLifecycleServiceImpl implements com.zcx.service.market.Market
     @Transactional(readOnly = true)
     public MarketViews.PublicMarketListVO publicList(PublicMarketQueryDTO query) {
         PageHelper.startPage(query.getPageNum(), query.getPageSize());
-        List<FoodMarket> rows = foodMarketMapper.listPublishedSlice1();
+        List<FoodMarket> rows = foodMarketMapper.listPublishedSlice1(LocalDateTime.now(ZoneOffset.UTC));
         PageInfo<FoodMarket> page = new PageInfo<>(rows);
         return new MarketViews.PublicMarketListVO(rows.stream().map(this::toPublicView).toList(), page.getTotal(),
                 page.getPageNum(), page.getPageSize(), page.getPages());
@@ -360,8 +456,8 @@ public class MarketLifecycleServiceImpl implements com.zcx.service.market.Market
     @Override
     @Transactional(readOnly = true)
     public MarketViews.PublicMarket publicGet(String marketRef) {
-        FoodMarket market = foodMarketMapper.selectByRef(marketRef);
-        if (market == null || !"PUBLISHED".equals(market.getSlice1PublicStatus())) {
+        FoodMarket market = foodMarketMapper.selectPublicSlice1(marketRef,LocalDateTime.now(ZoneOffset.UTC));
+        if (market == null || !"PUBLISHED".equals(market.getPublicStatus())) {
             throw ApiExceptions.notFound();
         }
         return toPublicView(market);
@@ -370,56 +466,56 @@ public class MarketLifecycleServiceImpl implements com.zcx.service.market.Market
     private void applyCommand(FoodMarket market, String command, String organizerRef, LocalDateTime now) {
         switch (command) {
             case "APPLICATION_OPEN" -> {
-                if (!"CREATED_NOT_OPEN".equals(market.getSlice1LifecycleStatus())
-                        || "OPEN".equals(market.getSlice1ApplicationStatus())) {
+                if (!"CREATED_NOT_OPEN".equals(market.getLifecycleStatus())
+                        || "OPEN".equals(market.getApplicationStatus())) {
                     throw ApiExceptions.businessPrecondition("MARKET_APPLICATION_OPEN_NOT_ALLOWED");
                 }
                 requireApprovedCertification(organizerRef);
                 if (reviewerAssignmentMapper.selectCurrentByMarket(market.getId(), market.getOrganizerId()) == null) {
                     throw ApiExceptions.reviewerNotAuthorized();
                 }
-                market.setSlice1ApplicationStatus("OPEN");
+                market.setApplicationStatus("OPEN");
             }
             case "APPLICATION_STOP" -> {
-                if (!"CREATED_NOT_OPEN".equals(market.getSlice1LifecycleStatus())
-                        || !"OPEN".equals(market.getSlice1ApplicationStatus())) {
+                if (!"CREATED_NOT_OPEN".equals(market.getLifecycleStatus())
+                        || !"OPEN".equals(market.getApplicationStatus())) {
                     throw ApiExceptions.businessPrecondition("MARKET_APPLICATION_STOP_NOT_ALLOWED");
                 }
-                market.setSlice1ApplicationStatus("STOPPED");
+                market.setApplicationStatus("STOPPED");
             }
             case "READY_TO_START" -> {
-                if (!"CREATED_NOT_OPEN".equals(market.getSlice1LifecycleStatus())
-                        || !"STOPPED".equals(market.getSlice1ApplicationStatus())) {
+                if (!"CREATED_NOT_OPEN".equals(market.getLifecycleStatus())
+                        || !"STOPPED".equals(market.getApplicationStatus())) {
                     throw ApiExceptions.businessPrecondition("MARKET_READY_TO_START_NOT_ALLOWED");
                 }
                 requireApprovedCertification(organizerRef);
-                market.setSlice1LifecycleStatus("WAITING_TO_START");
+                market.setLifecycleStatus("WAITING_TO_START");
             }
             case "START" -> {
-                if (!"WAITING_TO_START".equals(market.getSlice1LifecycleStatus())) {
+                if (!"WAITING_TO_START".equals(market.getLifecycleStatus())) {
                     throw ApiExceptions.businessPrecondition("MARKET_START_NOT_ALLOWED");
                 }
-                market.setSlice1LifecycleStatus("STARTED");
-                market.setSlice1FactStartedAt(now);
+                market.setLifecycleStatus("STARTED");
+                market.setFactStartedAt(now);
             }
             case "FACT_END" -> {
-                if (!"STARTED".equals(market.getSlice1LifecycleStatus())) {
+                if (!"STARTED".equals(market.getLifecycleStatus())) {
                     throw ApiExceptions.businessPrecondition("MARKET_FACT_END_NOT_ALLOWED");
                 }
-                market.setSlice1LifecycleStatus("FACT_ENDED");
-                market.setSlice1FactEndedAt(now);
+                market.setLifecycleStatus("FACT_ENDED");
+                market.setFactEndedAt(now);
             }
             case "CANCEL" -> {
-                if (!Set.of("CREATED_NOT_OPEN", "WAITING_TO_START").contains(market.getSlice1LifecycleStatus())) {
+                if (!Set.of("CREATED_NOT_OPEN", "WAITING_TO_START").contains(market.getLifecycleStatus())) {
                     throw ApiExceptions.businessPrecondition("MARKET_CANCEL_NOT_ALLOWED");
                 }
-                market.setSlice1LifecycleStatus("CANCELED");
+                market.setLifecycleStatus("CANCELED");
             }
             case "TERMINATE" -> {
-                if (!"STARTED".equals(market.getSlice1LifecycleStatus())) {
+                if (!"STARTED".equals(market.getLifecycleStatus())) {
                     throw ApiExceptions.businessPrecondition("MARKET_TERMINATE_NOT_ALLOWED");
                 }
-                market.setSlice1LifecycleStatus("TERMINATED");
+                market.setLifecycleStatus("TERMINATED");
             }
             default -> throw ApiExceptions.validation("市集命令无效。");
         }
@@ -486,23 +582,149 @@ public class MarketLifecycleServiceImpl implements com.zcx.service.market.Market
         }
     }
 
+    public static final String SLOT_MEANING_NOTICE =
+            "剩余名额 = 摊位参考总数 - 当前有效获准（ALLOW）商户数；名额、品类配额与剩余量仅供报名参考，提交报名不代表保证录用，仍须通过平台双认证校验及本场人工复核决定。";
+
     private MarketViews.Market toView(FoodMarket market, String organizerRef) {
         MarketApplicationPolicy policy = policyMapper.selectByMarketRef(market.getMarketRef());
         var assignment = reviewerAssignmentMapper.selectCurrentByMarket(market.getId(), market.getOrganizerId());
-        return new MarketViews.Market(market.getMarketRef(), organizerRef, market.getSlice1DisplayName(),
-                market.getSlice1CategoryCode(), market.getSlice1RegionCode(), market.getSlice1VenueSummary(),
-                market.getSlice1PlannedStartAt(), market.getSlice1PlannedEndAt(), market.getSlice1FactStartedAt(),
-                market.getSlice1FactEndedAt(), market.getSlice1LifecycleStatus(), market.getSlice1ApplicationStatus(),
-                market.getSlice1PublicStatus(), Boolean.TRUE.equals(market.getSlice1DemoDataFlag()),
-                value(market.getSlice1MarketVersion()), assignment == null ? "UNASSIGNED" : "ASSIGNED",
-                toPolicyView(policy));
+        return new MarketViews.Market(market.getMarketRef(), organizerRef, market.getDisplayName(),
+                market.getCategoryCode(), market.getRegionCode(), market.getVenueSummary(),
+                market.getPlannedStartAt(), market.getPlannedEndAt(), market.getFactStartedAt(),
+                market.getFactEndedAt(), market.getLifecycleStatus(), market.getApplicationStatus(),
+                market.getPublicStatus(), Boolean.TRUE.equals(market.getDemoDataFlag()),
+                value(market.getVersion()), assignment == null ? "UNASSIGNED" : "ASSIGNED",
+                toPolicyView(policy), toRecruitmentView(market));
+    }
+
+    private MarketViews.RecruitmentInfo toRecruitmentView(FoodMarket market) {
+        int approved = market.getId() == null ? 0 : foodMarketMapper.countCurrentApproved(market.getId());
+        int allocated = market.getId() == null ? 0 : foodMarketMapper.countCurrentAllocated(market.getId());
+        Integer totalSlots = market.getRecruitmentTotalBoothSlots();
+        Integer remaining = totalSlots == null ? null : Math.max(0, totalSlots - approved);
+        return new MarketViews.RecruitmentInfo(
+                market.getRecruitmentFeeSummary(),
+                market.getRecruitmentOperatingConditions(),
+                market.getRecruitmentApplicationOpenAt(),
+                market.getRecruitmentApplicationDeadlineAt(),
+                market.getRecruitmentResultExpectedSummary(),
+                totalSlots,
+                fromQuotasJson(market.getRecruitmentCategoryQuotasJson()),
+                fromAllowedTypesJson(market.getRecruitmentAllowedMerchantTypesJson()),
+                market.getRecruitmentMode() == null ? "PUBLIC_AND_INVITE" : market.getRecruitmentMode(),
+                market.getRecruitmentInviteToken(),
+                approved,
+                allocated,
+                remaining,
+                SLOT_MEANING_NOTICE);
+    }
+
+    private void validateRecruitment(LocalDateTime plannedEndAt,
+                                     LocalDateTime applicationOpenAt,
+                                     LocalDateTime applicationDeadlineAt,
+                                     Integer totalBoothSlots,
+                                     List<CategoryQuotaRequest> categoryQuotas,
+                                     List<String> allowedMerchantTypes,
+                                     String recruitmentMode) {
+        if (applicationOpenAt != null && applicationDeadlineAt != null
+                && !applicationOpenAt.isBefore(applicationDeadlineAt)) {
+            throw ApiExceptions.validation("报名开始时间必须早于报名截止时间。");
+        }
+        if (applicationDeadlineAt != null && plannedEndAt != null
+                && applicationDeadlineAt.isAfter(plannedEndAt)) {
+            throw ApiExceptions.validation("报名截止时间不得晚于市集计划结束时间。");
+        }
+        if (totalBoothSlots != null && (totalBoothSlots < 1 || totalBoothSlots > 10000)) {
+            throw ApiExceptions.validation("摊位总数必须在 1 至 10000 之间。");
+        }
+        if (categoryQuotas != null && !categoryQuotas.isEmpty()) {
+            int sum = 0;
+            Set<String> seen = new java.util.HashSet<>();
+            for (CategoryQuotaRequest item : categoryQuotas) {
+                if (item == null || item.getCategoryName() == null || item.getCategoryName().isBlank()
+                        || item.getQuotaCount() == null || item.getQuotaCount() < 1) {
+                    throw ApiExceptions.validation("品类配额须填写有效品类名称与正整数名额。");
+                }
+                String normalized = item.getCategoryName().trim();
+                if (!seen.add(normalized)) {
+                    throw ApiExceptions.validation("品类配额中存在重复品类：" + normalized);
+                }
+                sum += item.getQuotaCount();
+            }
+            if (totalBoothSlots != null && sum > totalBoothSlots) {
+                throw ApiExceptions.validation("品类配额总和（" + sum + "）不得超过摊位总数（" + totalBoothSlots + "）。");
+            }
+        }
+        if (allowedMerchantTypes != null) {
+            if (allowedMerchantTypes.isEmpty()) {
+                throw ApiExceptions.validation("允许报名的商户类型至少选择一项。");
+            }
+            Set<String> valid = Set.of("FIXED_FOOD_MERCHANT", "FOOD_STALL");
+            for (String type : allowedMerchantTypes) {
+                if (type == null || !valid.contains(type)) {
+                    throw ApiExceptions.validation("允许报名的商户类型无效。");
+                }
+            }
+        }
+        if (recruitmentMode != null && !Set.of("PUBLIC_AND_INVITE", "INVITE_ONLY").contains(recruitmentMode)) {
+            throw ApiExceptions.validation("招募方式无效。");
+        }
+    }
+
+    private String trimOrNull(String value) {
+        if (value == null) {
+            return null;
+        }
+        String trimmed = value.trim();
+        return trimmed.isEmpty() ? null : trimmed;
+    }
+
+    private String toQuotasJson(List<CategoryQuotaRequest> quotas) {
+        if (quotas == null || quotas.isEmpty()) {
+            return null;
+        }
+        List<MarketViews.CategoryQuota> normalized = quotas.stream()
+                .map(q -> new MarketViews.CategoryQuota(q.getCategoryName().trim(), q.getQuotaCount()))
+                .toList();
+        try {
+            return objectMapper.writeValueAsString(normalized);
+        } catch (JsonProcessingException exception) {
+            throw ApiExceptions.validation("品类配额格式无效。");
+        }
+    }
+
+    private List<MarketViews.CategoryQuota> fromQuotasJson(String value) {
+        if (value == null || value.isBlank()) {
+            return List.of();
+        }
+        try {
+            return objectMapper.readValue(value, new TypeReference<>() {
+            });
+        } catch (JsonProcessingException exception) {
+            throw ApiExceptions.dependencyUnavailable();
+        }
+    }
+
+    private String toAllowedTypesJson(List<String> types) {
+        if (types == null || types.isEmpty()) {
+            return toJson(List.of("FIXED_FOOD_MERCHANT", "FOOD_STALL"));
+        }
+        return toJson(types.stream().distinct().toList());
+    }
+
+    private List<String> fromAllowedTypesJson(String value) {
+        if (value == null || value.isBlank()) {
+            return List.of("FIXED_FOOD_MERCHANT", "FOOD_STALL");
+        }
+        return fromJson(value);
     }
 
     private MarketViews.PublicMarket toPublicView(FoodMarket market) {
-        return new MarketViews.PublicMarket(market.getMarketRef(), market.getSlice1DisplayName(),
-                market.getSlice1CategoryCode(), market.getSlice1RegionCode(), market.getSlice1VenueSummary(),
-                market.getSlice1PlannedStartAt(), market.getSlice1PlannedEndAt(),
-                Boolean.TRUE.equals(market.getSlice1DemoDataFlag()));
+        boolean history = Set.of("FACT_ENDED", "TERMINATED", "CANCELED").contains(market.getLifecycleStatus());
+        return new MarketViews.PublicMarket(market.getMarketRef(), market.getDisplayName(),
+                market.getCategoryCode(), market.getRegionCode(), history ? null : market.getVenueSummary(),
+                market.getPlannedStartAt(), market.getPlannedEndAt(),
+                Boolean.TRUE.equals(market.getDemoDataFlag()));
     }
 
     private MarketViews.ApplicationPolicy toPolicyView(MarketApplicationPolicy policy) {
@@ -514,15 +736,18 @@ public class MarketLifecycleServiceImpl implements com.zcx.service.market.Market
     }
 
     private FoodMarket requireSlice1(FoodMarket market) {
-        if (market == null || market.getSlice1LifecycleStatus() == null) {
+        if (market == null || market.getLifecycleStatus() == null) {
             throw ApiExceptions.notFound();
         }
         return market;
     }
 
     private void requireApprovedCertification(String organizerRef) {
-        OrganizerCertificationCurrent current = certificationCurrentMapper.selectByOrganizerRef(organizerRef);
-        if (current == null || !"APPROVED_VALID".equals(current.getCurrentEffectStatus())) {
+        OrganizerCertificationCurrent current = certificationCurrentMapper.selectByOrganizerRefForUpdate(organizerRef);
+        LocalDateTime now=LocalDateTime.now(ZoneOffset.UTC);
+        if (current == null || !"APPROVED_VALID".equals(current.getCurrentEffectStatus())
+                || (current.getCurrentValidFrom()!=null && current.getCurrentValidFrom().isAfter(now))
+                || (current.getCurrentValidUntil()!=null && !current.getCurrentValidUntil().isAfter(now))) {
             throw ApiExceptions.businessPrecondition("ORGANIZER_CERTIFICATION_NOT_APPROVED");
         }
     }
@@ -553,7 +778,7 @@ public class MarketLifecycleServiceImpl implements com.zcx.service.market.Market
     private String recordAudit(IdempotencyGuard.Decision idempotency, AuditEvent event) {
         requiredAuditService.record(event);
         AuditLog audit = auditLogMapper.selectRecentIdempotency(idempotency.scope(), idempotency.keyHash(),
-                LocalDateTime.now().minusDays(7));
+                LocalDateTime.now(ZoneOffset.UTC).minusDays(7));
         if (audit == null) {
             throw ApiExceptions.dependencyUnavailable();
         }

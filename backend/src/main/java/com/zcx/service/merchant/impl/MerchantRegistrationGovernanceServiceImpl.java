@@ -4,10 +4,8 @@ import com.zcx.common.exception.ApiExceptions;
 import com.zcx.common.ref.ExternalRefGenerator;
 import com.zcx.common.web.RequestIdContext;
 import com.zcx.domain.entity.merchant.MerchantEntity;
-import com.zcx.domain.entity.merchant.MerchantRegistrationHistoryEntity;
 import com.zcx.domain.vo.merchant.MerchantCertificationViews;
 import com.zcx.mapper.merchant.MerchantCertificationQueryMapper;
-import com.zcx.mapper.merchant.MerchantRegistrationHistoryMapper;
 import com.zcx.security.SecurityPrincipal;
 import com.zcx.service.IdempotencyGuard;
 import com.zcx.service.ScopeGuard;
@@ -18,6 +16,7 @@ import com.zcx.service.identity.RoleCodes;
 import com.zcx.service.merchant.MerchantRegistrationGovernanceService;
 import com.zcx.service.notice.TodoService;
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -31,7 +30,6 @@ public class MerchantRegistrationGovernanceServiceImpl implements MerchantRegist
     private final IdempotencyGuard idempotencyGuard;
     private final ExternalRefGenerator refGenerator;
     private final MerchantCertificationQueryMapper queryMapper;
-    private final MerchantRegistrationHistoryMapper historyMapper;
     private final RequiredAuditService requiredAuditService;
     private final TodoService todoService;
 
@@ -39,14 +37,12 @@ public class MerchantRegistrationGovernanceServiceImpl implements MerchantRegist
                                                      IdempotencyGuard idempotencyGuard,
                                                      ExternalRefGenerator refGenerator,
                                                      MerchantCertificationQueryMapper queryMapper,
-                                                     MerchantRegistrationHistoryMapper historyMapper,
                                                      RequiredAuditService requiredAuditService,
                                                      TodoService todoService) {
         this.scopeGuard = scopeGuard;
         this.idempotencyGuard = idempotencyGuard;
         this.refGenerator = refGenerator;
         this.queryMapper = queryMapper;
-        this.historyMapper = historyMapper;
         this.requiredAuditService = requiredAuditService;
         this.todoService = todoService;
     }
@@ -121,7 +117,7 @@ public class MerchantRegistrationGovernanceServiceImpl implements MerchantRegist
             throw ApiExceptions.conflict("CONFLICT");
         }
         String previous = merchant.getRegistrationStatusCode();
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
         merchant.setRegistrationStatusCode(targetStatus);
         merchant.setRegistrationCompletedAt("REGISTRATION_COMPLETED".equals(targetStatus) ? now : null);
         merchant.setDisputeReasonCode(targetStatus.equals("IDENTITY_OWNERSHIP_DISPUTED") ? reasonCode : null);
@@ -130,19 +126,10 @@ public class MerchantRegistrationGovernanceServiceImpl implements MerchantRegist
         if (queryMapper.updateMerchant(merchant, expectedVersion) != 1) {
             throw ApiExceptions.concurrencyConflict();
         }
-        MerchantRegistrationHistoryEntity history = new MerchantRegistrationHistoryEntity();
-        history.setMerchantId(merchant.getId());
-        history.setFromStatusCode(previous);
-        history.setToStatusCode(targetStatus);
-        history.setEventReasonCode(reasonCode);
-        history.setReasonSummary(reasonSummary.trim());
-        history.setActorAccountId(principal.accountId());
-        history.setRequestId(RequestIdContext.current());
-        history.setRequestFingerprint(decision.requestFingerprint());
-        history.setOccurredAt(now);
-        if (historyMapper.insert(history) != 1) {
-            throw ApiExceptions.dependencyUnavailable();
-        }
+        requiredAuditService.record(new AuditEvent("MRH:" + previous + ":" + refGenerator.generate("evt"),
+                "HUMAN", principal.accountId(), RoleCodes.PLATFORM_ADMIN, null, null,
+                "MERCHANT_REGISTRATION_STATE_CHANGED", "MERCHANT_REGISTRATION", merchantRef, targetStatus,
+                reasonCode, reasonSummary.trim(), null, null, decision.requestFingerprint(), "MERCHANT", merchantRef, now));
         if ("IDENTITY_OWNERSHIP_DISPUTED".equals(targetStatus)
                 || "MERCHANT_TYPE_REVIEW_REQUIRED".equals(targetStatus)) {
             Long admin = queryMapper.selectPlatformAdminAccountId(now);
@@ -150,7 +137,7 @@ public class MerchantRegistrationGovernanceServiceImpl implements MerchantRegist
                 throw ApiExceptions.requiredTodoUnavailable();
             }
             todoService.createRequired(new TodoService.TodoCommand(admin, null, null,
-                    "MERCHANT_REGISTRATION_GOVERNANCE:" + merchantRef + ":" + targetStatus,
+                    "MERCHANT_REGISTRATION_GOVERNANCE:" + merchantRef + ":" + targetStatus + ":v" + merchant.getVersion(),
                     "MERCHANT_REGISTRATION_GOVERNANCE", "注册治理待跟进", reasonSummary.trim(), null));
         }
         requiredAuditService.record(new AuditEvent(refGenerator.generate("evt"), "HUMAN",

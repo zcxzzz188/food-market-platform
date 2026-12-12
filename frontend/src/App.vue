@@ -9,6 +9,15 @@ import ReviewerView from './views/market/ReviewerView.vue'
 import NoticeView from './views/notice/NoticeView.vue'
 import TodoView from './views/notice/TodoView.vue'
 import HistoryView from './views/audit/HistoryView.vue'
+import CertificationView from './views/organization/CertificationView.vue'
+import MarketView from './views/market/MarketView.vue'
+import PublicMarketView from './views/market/PublicMarketView.vue'
+import InviteLandingView from './views/market/InviteLandingView.vue'
+import RecruitingMarketsView from './views/market/RecruitingMarketsView.vue'
+import MerchantView from './views/merchant/MerchantView.vue'
+import AdmissionView from './views/admission/AdmissionView.vue'
+import OnsiteView from './views/onsite/OnsiteView.vue'
+import CloseoutView from './views/closeout/CloseoutView.vue'
 import { currentRoute, routePath, navigate } from './router/index.js'
 import { authState, restoreSession } from './stores/auth.js'
 
@@ -20,6 +29,14 @@ const protectedViews = {
   notifications: NoticeView,
   todos: TodoView,
   history: HistoryView,
+  'organizer-certification': CertificationView,
+  markets: MarketView,
+  'recruiting-markets': RecruitingMarketsView,
+  'invite-landing': InviteLandingView,
+  'merchant-certifications': MerchantView,
+  'activity-applications': AdmissionView,
+  'onsite': OnsiteView,
+  closeout: CloseoutView,
 }
 
 const activeView = computed(() => protectedViews[currentRoute.value.name] || DashboardView)
@@ -42,11 +59,15 @@ function openDashboard() {
     </div>
   </div>
 
-  <LoginView v-else-if="currentRoute.name === 'login' || !authState.accessToken" />
+  <PublicMarketView v-else-if="currentRoute.name === 'public-markets'" :key="routePath" :route="currentRoute" />
+
+  <InviteLandingView v-else-if="currentRoute.name === 'invite-landing' && !authState.accessToken" :key="routePath" :route="currentRoute" />
+
+  <LoginView v-else-if="currentRoute.name === 'login' || !authState.accessToken" :route="currentRoute" />
 
   <AppShell v-else>
     <template #default>
-      <component :is="activeView" :route="currentRoute" />
+      <component :is="activeView" :key="`${authState.context?.accountRef}:${routePath}`" :route="currentRoute" />
     </template>
   </AppShell>
 

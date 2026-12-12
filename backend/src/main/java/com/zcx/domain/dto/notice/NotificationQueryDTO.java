@@ -16,4 +16,8 @@ public class NotificationQueryDTO {
     private Integer pageSize = 10;
 
     private Boolean unread;
+
+    private String reachState;
+
+    private String followupStatus;
 }

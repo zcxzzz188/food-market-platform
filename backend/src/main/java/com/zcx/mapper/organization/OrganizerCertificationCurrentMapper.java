@@ -14,7 +14,6 @@ public interface OrganizerCertificationCurrentMapper {
 
     OrganizerCertificationCurrent selectByOrganizerRefForUpdate(@Param("organizerRef") String organizerRef);
 
-    int insert(OrganizerCertificationCurrent item);
 
     int update(@Param("item") OrganizerCertificationCurrent item,
                @Param("expectedVersion") Long expectedVersion);

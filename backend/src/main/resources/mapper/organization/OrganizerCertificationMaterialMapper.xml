@@ -4,43 +4,47 @@
         "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.zcx.mapper.organization.OrganizerCertificationMaterialMapper">
     <sql id="materialColumns">
-        material_ref, case_ref, material_code, material_version, object_ref, object_sha256,
-        object_mime, object_size_bytes, structured_facts, submission_status, visibility_class,
-        submitted_by_account_ref, submitted_at
+        m.material_id AS id,
+        m.material_ref, (SELECT rp.case_ref FROM organizer_certification_case rp WHERE rp.case_id=m.case_id) AS case_ref, m.material_code, m.material_version, m.file_metadata_id, fm.object_ref, fm.object_sha256,
+        fm.object_mime, fm.object_size_bytes, m.structured_facts, m.submission_status, m.visibility_class,
+        (SELECT rp.account_ref FROM user_account rp WHERE rp.account_id=m.submitted_by_account_id) AS submitted_by_account_ref, m.submitted_at
     </sql>
 
-    <insert id="insert">
-        INSERT INTO organizer_certification_material (
-            material_ref, case_ref, material_code, material_version, object_ref, object_sha256,
-            object_mime, object_size_bytes, structured_facts, submission_status, visibility_class,
-            submitted_by_account_ref, submitted_at
-        ) VALUES (
-            #{materialRef}, #{caseRef}, #{materialCode}, #{materialVersion}, #{objectRef}, #{objectSha256},
-            #{objectMime}, #{objectSizeBytes}, #{structuredFacts}, #{submissionStatus}, #{visibilityClass},
-            #{submittedByAccountRef}, #{submittedAt}
-        )
+    <insert id="insert" useGeneratedKeys="true" keyProperty="id" keyColumn="material_id">
+        INSERT INTO organizer_certification_material (material_ref,case_id,material_code,material_version,file_metadata_id,structured_facts,submission_status,visibility_class,submitted_by_account_id,submitted_at) VALUES (#{materialRef},(SELECT rp.case_id FROM organizer_certification_case rp WHERE rp.case_ref=#{caseRef}),#{materialCode},#{materialVersion},#{fileMetadataId},#{structuredFacts},#{submissionStatus},#{visibilityClass},(SELECT rp.account_id FROM user_account rp WHERE rp.account_ref=#{submittedByAccountRef}),#{submittedAt})
     </insert>
 
     <select id="listByCase" resultType="com.zcx.domain.entity.organization.OrganizerCertificationMaterial">
         SELECT <include refid="materialColumns"/>
-        FROM organizer_certification_material
-        WHERE case_ref = #{caseRef}
+        FROM organizer_certification_material m
+        LEFT JOIN file_metadata fm ON fm.file_metadata_id = m.file_metadata_id
+        WHERE m.case_id=(SELECT rp.case_id FROM organizer_certification_case rp WHERE rp.case_ref=#{caseRef})
         ORDER BY material_code, material_version
     </select>
 
     <select id="selectByRefAndOrganizer" resultType="com.zcx.domain.entity.organization.OrganizerCertificationMaterial">
         SELECT <include refid="materialColumns"/>
         FROM organizer_certification_material m
-        INNER JOIN organizer_certification_case c ON c.case_ref = m.case_ref
+        LEFT JOIN file_metadata fm ON fm.file_metadata_id = m.file_metadata_id
+        INNER JOIN organizer_certification_case c ON c.case_id = m.case_id
         WHERE m.material_ref = #{materialRef}
-          AND c.organizer_ref = #{organizerRef}
+          AND c.organizer_id=(SELECT rp.organizer_id FROM organizer rp WHERE rp.organizer_ref=#{organizerRef})
         LIMIT 1
     </select>
 
     <select id="selectMaxVersion" resultType="long">
         SELECT COALESCE(MAX(material_version), 0)
         FROM organizer_certification_material
-        WHERE case_ref = #{caseRef}
+        WHERE organizer_certification_material.case_id=(SELECT rp.case_id FROM organizer_certification_case rp WHERE rp.case_ref=#{caseRef})
           AND material_code = #{materialCode}
+    </select>
+
+    <select id="countByOrganizerAndObjectRef" resultType="int">
+        SELECT COUNT(1)
+        FROM organizer_certification_material m
+        LEFT JOIN file_metadata fm ON fm.file_metadata_id = m.file_metadata_id
+        INNER JOIN organizer_certification_case c ON c.case_id = m.case_id
+        WHERE c.organizer_id=(SELECT rp.organizer_id FROM organizer rp WHERE rp.organizer_ref=#{organizerRef})
+          AND fm.object_ref = #{objectRef}
     </select>
 </mapper>

@@ -1,0 +1,230 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.zcx.mapper.onsite.OnsiteMapper">
+  <select id="closeoutState" resultType="string">
+    SELECT state_code FROM market_closeout
+    WHERE market_id=(SELECT market_id FROM food_market WHERE market_ref=#{marketRef}) FOR SHARE
+  </select>
+  
+  <select id="policy" resultType="com.zcx.domain.entity.onsite.OnsiteRecords$Policy">SELECT (SELECT rp.market_ref FROM food_market rp WHERE rp.market_id=onsite_deadline_policy.market_id) AS market_ref,deadline_limit_at,updated_by_account_id,version FROM onsite_deadline_policy WHERE onsite_deadline_policy.market_id=(SELECT rp.market_id FROM food_market rp WHERE rp.market_ref=#{marketRef})<if test="lock"> FOR UPDATE</if></select>
+  <insert id="insertPolicy">INSERT INTO onsite_deadline_policy (market_id,deadline_limit_at,updated_by_account_id,version) VALUES ((SELECT rp.market_id FROM food_market rp WHERE rp.market_ref=#{marketRef}),#{deadlineLimitAt},#{updatedByAccountId},#{version})</insert>
+  <update id="updatePolicy">UPDATE onsite_deadline_policy SET deadline_limit_at=#{item.deadlineLimitAt},updated_by_account_id=#{item.updatedByAccountId},version=#{item.version} WHERE market_id=(SELECT rp.market_id FROM food_market rp WHERE rp.market_ref=#{item.marketRef}) AND version=#{expected}</update>
+  <sql id="boothColumns">b.booth_id AS id,b.booth_ref,b.market_id,m.market_ref,b.code,b.label,b.created_by_account_id,b.created_at</sql>
+  <insert id="insertBooth" useGeneratedKeys="true" keyProperty="id">INSERT INTO onsite_booth (booth_ref,market_id,code,label,created_by_account_id,created_at) VALUES (#{boothRef},#{marketId},#{code},#{label},#{createdByAccountId},#{createdAt})</insert>
+  <select id="booth" resultType="com.zcx.domain.entity.onsite.OnsiteRecords$Booth">SELECT <include refid="boothColumns"/> FROM onsite_booth b JOIN food_market m ON m.market_id=b.market_id WHERE b.booth_ref=#{ref}</select>
+  <select id="booths" resultType="com.zcx.domain.entity.onsite.OnsiteRecords$Booth">SELECT <include refid="boothColumns"/> FROM onsite_booth b JOIN food_market m ON m.market_id=b.market_id WHERE b.market_id=#{marketId} ORDER BY b.booth_id DESC</select>
+
+  <select id="accessibleMarkets" resultType="com.zcx.domain.entity.onsite.OnsiteRecords$AccessibleMarket">
+    SELECT m.market_id,
+           m.market_ref,
+           m.display_name AS display_name,
+           m.venue_summary AS venue_summary,
+           m.lifecycle_status AS lifecycle_status,
+           m.planned_start_at AS planned_start_at,
+           m.planned_end_at AS planned_end_at,
+           (SELECT COUNT(*) FROM onsite_participation sp WHERE sp.market_id = m.market_id) AS participation_count,
+           (SELECT COUNT(*) FROM onsite_participation sp WHERE sp.market_id = m.market_id AND sp.attended = 1) AS checked_in_count,
+           (SELECT COUNT(*) FROM onsite_rectification r JOIN onsite_participation sp ON sp.onsite_id = r.onsite_id WHERE sp.market_id = m.market_id AND r.state_code &lt;&gt; 'CLOSED') AS open_rectification_count
+    FROM food_market m
+    WHERE m.organizer_id = #{organizerId}
+      AND (
+          #{organizerAdmin} = TRUE
+          OR EXISTS (
+              SELECT 1
+              FROM organizer_member om
+              INNER JOIN market_authorization ma
+                  ON ma.organizer_member_id = om.organizer_member_id
+                 AND ma.organizer_id = om.organizer_id
+              WHERE om.account_id = #{accountId}
+                AND om.organizer_id = #{organizerId}
+                AND ma.market_id = m.market_id
+                AND ma.authorization_scope_code = 'ONSITE_OPERATION_ASSIST'
+                AND ma.is_current = TRUE
+                AND ma.effective_at &lt;= #{now}
+                AND (ma.expires_at IS NULL OR ma.expires_at &gt; #{now})
+                AND ma.revoked_at IS NULL
+                AND om.is_current = TRUE
+                AND om.effective_at &lt;= #{now}
+                AND (om.expires_at IS NULL OR om.expires_at &gt; #{now})
+                AND om.revoked_at IS NULL
+          )
+      )
+    ORDER BY m.market_id DESC
+  </select>
+
+  <select id="onsiteHostRecipients" resultType="java.lang.Long">
+    SELECT DISTINCT om.account_id
+    FROM organizer_member om
+    INNER JOIN account_role ar ON ar.account_id = om.account_id AND ar.revoked_at IS NULL AND ar.effective_at &lt;= #{now}
+    INNER JOIN business_role br ON br.role_id = ar.role_id AND br.is_effective = TRUE
+    WHERE om.organizer_id = #{organizerId}
+      AND om.is_current = TRUE
+      AND om.effective_at &lt;= #{now}
+      AND (om.expires_at IS NULL OR om.expires_at &gt; #{now})
+      AND om.revoked_at IS NULL
+      AND (
+          br.role_code = 'ORGANIZER_ADMIN'
+          OR (
+              br.role_code = 'ORGANIZER_STAFF'
+              AND EXISTS (
+                  SELECT 1
+                  FROM market_authorization ma
+                  WHERE ma.organizer_member_id = om.organizer_member_id
+                    AND ma.organizer_id = om.organizer_id
+                    AND ma.market_id = #{marketId}
+                    AND ma.authorization_scope_code = 'ONSITE_OPERATION_ASSIST'
+                    AND ma.is_current = TRUE
+                    AND ma.effective_at &lt;= #{now}
+                    AND (ma.expires_at IS NULL OR ma.expires_at &gt; #{now})
+                    AND ma.revoked_at IS NULL
+              )
+          )
+      )
+  </select>
+
+  <select id="allocationCandidates" resultType="com.zcx.domain.entity.onsite.OnsiteRecords$AllocationCandidate">
+    SELECT a.application_ref,
+           mer.merchant_ref,
+           COALESCE(NULLIF(TRIM(pc.authorized_merchant_display_name), ''), NULLIF(TRIM(mer.registration_identity_summary), ''), mer.merchant_ref) AS merchant_name,
+           mer.merchant_type_code,
+           d.decision_ref,
+           s.onsite_ref,
+           COALESCE(s.version, 0) AS onsite_version
+    FROM activity_application a
+    JOIN merchant mer ON mer.merchant_id = a.merchant_id
+    JOIN participation_decision d ON d.application_id = a.application_id AND d.current_marker = 1
+    LEFT JOIN activity_application_publication_consent pc ON pc.application_id = a.application_id
+    LEFT JOIN onsite_participation s ON s.application_id = a.application_id
+    LEFT JOIN onsite_allocation x ON x.onsite_id = s.onsite_id AND x.current_marker = 1
+    WHERE a.market_id = #{marketId}
+      AND a.current_marker = 1
+      AND a.status_code = 'DECIDED'
+      AND a.reassessment_code = 'CLEAR'
+      AND d.conclusion_code = 'ALLOW'
+      AND d.effect_status_code = 'CURRENT'
+      AND x.allocation_id IS NULL
+    ORDER BY a.application_id DESC
+  </select>
+
+  <resultMap id="ParticipationResult" type="com.zcx.domain.entity.onsite.OnsiteRecords$Participation" autoMapping="true"><id column="id" property="id"/><association property="allocation" javaType="com.zcx.domain.entity.onsite.OnsiteRecords$Allocation" columnPrefix="current_" notNullColumn="id" autoMapping="true"/></resultMap>
+  <sql id="participationColumns">
+    s.onsite_id AS id,s.onsite_ref,s.application_id,a.application_ref,s.market_id,m.market_ref,
+    m.lifecycle_status AS market_lifecycle_status,
+    m.display_name AS market_display_name,
+    m.venue_summary AS market_venue_summary,
+    m.planned_start_at AS market_planned_start_at,
+    m.planned_end_at AS market_planned_end_at,
+    s.organizer_id,mer.merchant_ref,mer.account_id AS merchant_account_id,
+    COALESCE(NULLIF(TRIM(pc.authorized_merchant_display_name), ''), NULLIF(TRIM(mer.registration_identity_summary), ''), mer.merchant_ref) AS merchant_name,
+    (SELECT COUNT(*) FROM onsite_rectification r WHERE r.onsite_id = s.onsite_id AND r.state_code &lt;&gt; 'CLOSED') AS open_rectification_count,
+    (SELECT COUNT(*) FROM onsite_rectification r WHERE r.onsite_id = s.onsite_id AND r.state_code = 'WAITING_RECHECK') AS pending_recheck_count,
+    (SELECT MIN(r.due_at) FROM onsite_rectification r WHERE r.onsite_id = s.onsite_id AND r.state_code &lt;&gt; 'CLOSED') AS nearest_rectification_due_at,
+    s.allocation_status,s.attendance_status,s.operating_disposition,s.attended,s.qualification_blocked,s.basis_reason,s.version,s.created_at,
+    x.allocation_id AS current_id,x.allocation_ref AS current_allocation_ref,x.onsite_id AS current_onsite_id,x.market_id AS current_market_id,x.booth_id AS current_booth_id,
+    b.booth_ref AS current_booth_ref,b.code AS current_booth_code,b.label AS current_booth_label,x.decision_ref AS current_decision_ref,x.current_marker AS current_current_marker,x.created_at AS current_created_at
+  </sql>
+  <sql id="participationJoin">
+    FROM onsite_participation s
+    JOIN activity_application a ON a.application_id=s.application_id
+    JOIN food_market m ON m.market_id=s.market_id
+    JOIN merchant mer ON mer.merchant_id=a.merchant_id
+    LEFT JOIN activity_application_publication_consent pc ON pc.application_id=a.application_id
+    LEFT JOIN onsite_allocation x ON x.onsite_id=s.onsite_id AND x.current_marker=1
+    LEFT JOIN onsite_booth b ON b.booth_id=x.booth_id
+  </sql>
+  <select id="participation" resultMap="ParticipationResult">SELECT <include refid="participationColumns"/> <include refid="participationJoin"/> WHERE s.onsite_ref=#{ref}<if test="lock"> FOR UPDATE</if></select>
+  <select id="byApplication" resultMap="ParticipationResult">SELECT <include refid="participationColumns"/> <include refid="participationJoin"/> WHERE s.application_id=#{applicationId}</select>
+  <select id="participations" resultMap="ParticipationResult">SELECT <include refid="participationColumns"/> <include refid="participationJoin"/> WHERE s.market_id=#{marketId} ORDER BY s.onsite_id DESC</select>
+  <select id="participationsFiltered" resultMap="ParticipationResult">
+    SELECT <include refid="participationColumns"/> <include refid="participationJoin"/>
+    WHERE s.market_id=#{marketId}
+    <if test="keyword != null and keyword != ''">
+      AND (
+          b.code LIKE CONCAT('%', #{keyword}, '%')
+          OR b.label LIKE CONCAT('%', #{keyword}, '%')
+          OR mer.registration_identity_summary LIKE CONCAT('%', #{keyword}, '%')
+          OR pc.authorized_merchant_display_name LIKE CONCAT('%', #{keyword}, '%')
+          <if test="asciiKeyword != null and asciiKeyword != ''">
+            OR mer.merchant_ref LIKE CONCAT('%', #{asciiKeyword}, '%')
+            OR s.onsite_ref LIKE CONCAT('%', #{asciiKeyword}, '%')
+          </if>
+      )
+    </if>
+    <if test="stage != null and stage != '' and stage != 'ALL'">
+      <choose>
+        <when test="stage == 'WAITING_CHECKIN'">
+          AND s.attended = 0 AND s.attendance_status IN ('NOT_CHECKED', 'MANUAL_PENDING', 'OFFLINE_PENDING', 'LATE_PENDING', 'PAUSED_QUALIFICATION')
+        </when>
+        <when test="stage == 'ACTIVE'">
+          AND s.attended = 1
+          AND NOT EXISTS (SELECT 1 FROM onsite_rectification r WHERE r.onsite_id = s.onsite_id AND r.state_code &lt;&gt; 'CLOSED')
+        </when>
+        <when test="stage == 'RECTIFYING'">
+          AND EXISTS (SELECT 1 FROM onsite_rectification r WHERE r.onsite_id = s.onsite_id AND r.state_code &lt;&gt; 'CLOSED')
+        </when>
+        <when test="stage == 'PENDING_RECHECK'">
+          AND EXISTS (SELECT 1 FROM onsite_rectification r WHERE r.onsite_id = s.onsite_id AND r.state_code = 'WAITING_RECHECK')
+        </when>
+        <when test="stage == 'ABSENT'">
+          AND (s.attendance_status IN ('NO_SHOW', 'EXCEPTION') OR s.qualification_blocked = 1 OR s.operating_disposition IN ('PAUSE', 'CANNOT_CONTINUE'))
+        </when>
+      </choose>
+    </if>
+    ORDER BY s.onsite_id DESC
+  </select>
+  <select id="lookupParticipation" resultMap="ParticipationResult">
+    SELECT <include refid="participationColumns"/> <include refid="participationJoin"/>
+    WHERE s.market_id = #{marketId}
+      AND (
+          <if test="asciiCode != null and asciiCode != ''">
+              s.onsite_ref = #{asciiCode}
+              OR a.application_ref = #{asciiCode}
+              OR mer.merchant_ref = #{asciiCode}
+              OR
+          </if>
+          UPPER(b.code) = UPPER(#{code})
+          OR b.label LIKE CONCAT('%', #{code}, '%')
+          OR mer.registration_identity_summary LIKE CONCAT('%', #{code}, '%')
+          OR pc.authorized_merchant_display_name LIKE CONCAT('%', #{code}, '%')
+      )
+    ORDER BY CASE
+        <if test="asciiCode != null and asciiCode != ''">
+            WHEN s.onsite_ref = #{asciiCode} THEN 0
+        </if>
+        WHEN UPPER(b.code) = UPPER(#{code}) THEN 1
+        <if test="asciiCode != null and asciiCode != ''">
+            WHEN a.application_ref = #{asciiCode} THEN 2
+            WHEN mer.merchant_ref = #{asciiCode} THEN 3
+        </if>
+        ELSE 4
+    END, s.onsite_id DESC
+    LIMIT 1
+  </select>
+  <select id="participationsOwned" resultMap="ParticipationResult">SELECT <include refid="participationColumns"/> <include refid="participationJoin"/> WHERE mer.account_id=#{accountId} ORDER BY s.onsite_id DESC</select>
+  <insert id="insertParticipation" useGeneratedKeys="true" keyProperty="id">INSERT INTO onsite_participation (onsite_ref,application_id,organizer_id,market_id,created_at) VALUES (#{onsiteRef},#{applicationId},#{organizerId},#{marketId},#{createdAt})</insert>
+  <update id="updateParticipation">UPDATE onsite_participation SET allocation_status=#{item.allocationStatus},attendance_status=#{item.attendanceStatus},operating_disposition=#{item.operatingDisposition},attended=#{item.attended},qualification_blocked=#{item.qualificationBlocked},basis_reason=#{item.basisReason},version=#{item.version} WHERE onsite_id=#{item.id} AND version=#{expected}</update>
+  <select id="currentAllocation" resultType="com.zcx.domain.entity.onsite.OnsiteRecords$Allocation">SELECT a.allocation_id AS id,a.allocation_ref,a.onsite_id,a.market_id,a.booth_id,b.booth_ref,b.code AS booth_code,b.label AS booth_label,a.decision_ref,a.current_marker,a.created_at FROM onsite_allocation a JOIN onsite_booth b ON b.booth_id=a.booth_id WHERE a.onsite_id=#{onsiteId} AND a.current_marker=1</select>
+  <insert id="insertAllocation" useGeneratedKeys="true" keyProperty="id">INSERT INTO onsite_allocation (allocation_ref,onsite_id,market_id,merchant_id,booth_id,decision_ref,current_marker,created_at) SELECT #{allocationRef},#{onsiteId},#{marketId},a.merchant_id,#{boothId},#{decisionRef},1,#{createdAt} FROM onsite_participation s JOIN activity_application a ON a.application_id=s.application_id WHERE s.onsite_id=#{onsiteId}</insert>
+  <update id="retireAllocation">UPDATE onsite_allocation SET current_marker=0 WHERE onsite_id=#{onsiteId} AND current_marker=1</update>
+  <sql id="inspectionColumns">i.inspection_id AS id,i.inspection_ref,i.onsite_id,s.onsite_ref,i.outcome_code,i.facts_summary,i.fact_ref,i.occurred_at</sql>
+  <select id="inspection" resultType="com.zcx.domain.entity.onsite.OnsiteRecords$Inspection">SELECT <include refid="inspectionColumns"/> FROM onsite_inspection i JOIN onsite_participation s ON s.onsite_id=i.onsite_id WHERE i.inspection_ref=#{ref}</select>
+  <select id="inspections" resultType="com.zcx.domain.entity.onsite.OnsiteRecords$Inspection">SELECT <include refid="inspectionColumns"/> FROM onsite_inspection i JOIN onsite_participation s ON s.onsite_id=i.onsite_id WHERE i.onsite_id=#{onsiteId} ORDER BY i.inspection_id DESC</select>
+  <insert id="insertInspection" useGeneratedKeys="true" keyProperty="id">INSERT INTO onsite_inspection (inspection_ref,onsite_id,outcome_code,facts_summary,fact_ref,occurred_at) VALUES (#{inspectionRef},#{onsiteId},#{outcomeCode},#{factsSummary},#{factRef},#{occurredAt})</insert>
+  <sql id="rectificationColumns">r.rectification_id AS id,r.rectification_ref,r.inspection_id,i.inspection_ref,r.onsite_id,s.onsite_ref,r.state_code,r.requirement_summary,r.evidence_required,r.due_at,r.latest_submission_ref,r.latest_review_ref,r.evidence_complete,r.version</sql>
+  <sql id="rectificationJoin">FROM onsite_rectification r JOIN onsite_inspection i ON i.inspection_id=r.inspection_id JOIN onsite_participation s ON s.onsite_id=r.onsite_id</sql>
+  <select id="rectification" resultType="com.zcx.domain.entity.onsite.OnsiteRecords$Rectification">SELECT <include refid="rectificationColumns"/> <include refid="rectificationJoin"/> WHERE r.rectification_ref=#{ref}<if test="lock"> FOR UPDATE</if></select>
+  <select id="rectifications" resultType="com.zcx.domain.entity.onsite.OnsiteRecords$Rectification">SELECT <include refid="rectificationColumns"/> <include refid="rectificationJoin"/> WHERE r.onsite_id=#{onsiteId} ORDER BY r.rectification_id DESC</select>
+  <insert id="insertRectification" useGeneratedKeys="true" keyProperty="id">INSERT INTO onsite_rectification (rectification_ref,inspection_id,onsite_id,requirement_summary,evidence_required,due_at) VALUES (#{rectificationRef},#{inspectionId},#{onsiteId},#{requirementSummary},#{evidenceRequired},#{dueAt})</insert>
+  <update id="updateRectification">UPDATE onsite_rectification SET state_code=#{item.stateCode},due_at=#{item.dueAt},latest_submission_ref=#{item.latestSubmissionRef},latest_review_ref=#{item.latestReviewRef},evidence_complete=#{item.evidenceComplete},version=#{item.version} WHERE rectification_id=#{item.id} AND version=#{expected}</update>
+  <insert id="insertFact" useGeneratedKeys="true" keyProperty="id">INSERT INTO onsite_fact (fact_ref,onsite_id,rectification_id,type_code,data_json,actor_account_id,occurred_at,recorded_at) VALUES (#{factRef},#{onsiteId},#{rectificationId},#{typeCode},#{dataJson},#{actorAccountId},#{occurredAt},#{recordedAt})</insert>
+  <select id="facts" resultType="com.zcx.domain.entity.onsite.OnsiteRecords$Fact">SELECT f.fact_id AS id,f.fact_ref,f.onsite_id,f.rectification_id,f.type_code,f.data_json,f.actor_account_id,a.account_ref AS actor_account_ref,f.occurred_at,f.recorded_at,COALESCE((SELECT JSON_ARRAYAGG(m.object_ref) FROM onsite_evidence_link l JOIN file_metadata m ON m.file_metadata_id=l.file_metadata_id WHERE l.fact_id=f.fact_id),JSON_ARRAY()) AS file_refs_json FROM onsite_fact f JOIN user_account a ON a.account_id=f.actor_account_id WHERE f.onsite_id=#{onsiteId} ORDER BY f.fact_id DESC</select>
+  <select id="freshFile" resultType="com.zcx.domain.entity.file.FileMetadataEntity">
+    SELECT m.file_metadata_id AS id,m.owner_account_id,m.object_ref,m.object_key,m.object_mime,m.object_size_bytes,m.object_sha256,m.lifecycle_status_code,m.version FROM file_metadata m
+    WHERE m.object_ref=#{ref} AND m.owner_account_id=#{owner} AND m.lifecycle_status_code='ACCESSIBLE'
+      AND NOT EXISTS (SELECT 1 FROM file_metadata x WHERE x.owner_account_id=m.owner_account_id AND x.object_sha256=m.object_sha256 AND x.lifecycle_status_code='BOUND') FOR UPDATE
+  </select>
+  <select id="evidence" resultType="com.zcx.domain.entity.file.FileMetadataEntity">SELECT m.file_metadata_id AS id,m.owner_account_id,m.object_ref,m.object_key,m.object_mime,m.object_size_bytes,m.object_sha256,m.lifecycle_status_code,m.version FROM onsite_evidence_link l JOIN onsite_fact f ON f.fact_id=l.fact_id JOIN file_metadata m ON m.file_metadata_id=l.file_metadata_id WHERE f.onsite_id=#{onsiteId} AND f.fact_ref=#{factRef} AND m.object_ref=#{fileRef} AND m.lifecycle_status_code='BOUND'</select>
+  <insert id="insertEvidence">INSERT INTO onsite_evidence_link (fact_id,file_metadata_id) VALUES (#{factId},#{fileId})</insert>
+  <update id="bindFile">UPDATE file_metadata SET lifecycle_status_code='BOUND',version=version+1,updated_at=UTC_TIMESTAMP(6) WHERE file_metadata_id=#{fileId} AND lifecycle_status_code='ACCESSIBLE'</update>
+  <update id="settleTodos">UPDATE todo_item SET todo_state_code='COMPLETED',completed_at=UTC_TIMESTAMP(6),completed_by_account_id=#{actor},updated_at=UTC_TIMESTAMP(6),version=version+1 WHERE source_event_key LIKE CONCAT(#{prefix},'%') AND todo_state_code='PENDING'</update>
+</mapper>

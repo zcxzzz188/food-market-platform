@@ -1,0 +1,135 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.zcx.mapper.admission.ActivityAdmissionMapper">
+  <select id="currentResponsible" resultType="com.zcx.domain.query.market.ReviewerAssignmentRecord">
+    SELECT ar.assignment_id AS id,ar.assignment_ref,ar.organizer_id,ar.market_id,ar.organizer_member_id,
+           om.account_id,ar.assigned_at,ar.ended_at,ar.is_current AS current,ar.version
+    FROM activity_reviewer_assignment ar
+    JOIN organizer_member om ON om.organizer_member_id=ar.organizer_member_id AND om.organizer_id=ar.organizer_id
+    JOIN user_account u ON u.account_id=om.account_id
+    JOIN account_role r ON r.account_id=u.account_id AND r.effective_at &lt;=#{now} AND (r.revoked_at IS NULL OR r.revoked_at &gt;#{now})
+    JOIN business_role br ON br.role_id=r.role_id AND br.is_effective=TRUE
+    LEFT JOIN market_authorization ma ON ma.market_id=ar.market_id AND ma.organizer_id=ar.organizer_id
+      AND ma.organizer_member_id=om.organizer_member_id AND ma.authorization_scope_code='APPLICATION_REVIEW_ASSIST'
+      AND ma.is_current=TRUE AND ma.effective_at &lt;=#{now} AND (ma.expires_at IS NULL OR ma.expires_at &gt;#{now})
+      AND (ma.revoked_at IS NULL OR ma.revoked_at &gt;#{now})
+    WHERE ar.market_id=#{marketId} AND ar.organizer_id=#{organizerId} AND ar.is_current=TRUE AND ar.assigned_at &lt;=#{now}
+      AND (ar.ended_at IS NULL OR ar.ended_at &gt;#{now}) AND om.is_current=TRUE AND om.effective_at &lt;=#{now}
+      AND (om.expires_at IS NULL OR om.expires_at &gt;#{now}) AND (om.revoked_at IS NULL OR om.revoked_at &gt;#{now})
+      AND u.account_status_code='ACTIVE' AND (br.role_code='ORGANIZER_ADMIN' OR (br.role_code='ORGANIZER_STAFF' AND ma.market_authorization_id IS NOT NULL))
+    LIMIT 1 FOR UPDATE
+  </select>
+  <insert id="insertApplication" useGeneratedKeys="true" keyProperty="id" keyColumn="application_id">
+    INSERT INTO activity_application (application_ref, organizer_id, market_id, merchant_id, current_marker, status_code, resume_status_code, reassessment_code, merchant_type_code, material_version, review_round, review_accepted, special_required, special_satisfied, subject_cursor, qualification_cursor, organizer_cursor, market_basis_hash, certification_basis_hash, material_basis_hash, relied_material_codes, accepted_policy_version, correction_due_at, submitted_at, created_at, updated_at, version)
+    VALUES (#{applicationRef}, #{organizerId}, #{marketId}, #{merchantId}, #{currentMarker}, #{statusCode}, #{resumeStatusCode}, #{reassessmentCode}, #{merchantTypeCode}, #{materialVersion}, #{reviewRound}, #{reviewAccepted}, #{specialRequired}, #{specialSatisfied}, #{subjectCursor}, #{qualificationCursor}, #{organizerCursor}, #{marketBasisHash}, #{certificationBasisHash}, #{materialBasisHash}, #{reliedMaterialCodes}, #{acceptedPolicyVersion}, #{correctionDueAt}, #{submittedAt}, #{createdAt}, #{updatedAt}, #{version})
+  </insert>
+  <sql id="ApplicationColumns">application_id AS id, application_ref, organizer_id, market_id, merchant_id, current_marker, status_code, resume_status_code, reassessment_code, merchant_type_code, material_version, review_round, review_accepted, special_required, special_satisfied, subject_cursor, qualification_cursor, organizer_cursor, market_basis_hash, certification_basis_hash, material_basis_hash, relied_material_codes, accepted_policy_version, correction_due_at, submitted_at, created_at, updated_at, version</sql>
+  <insert id="insertCheck" useGeneratedKeys="true" keyProperty="id" keyColumn="certification_check_id">
+    INSERT INTO application_certification_check (check_ref, application_id, checkpoint_code, subject_certification_version, qualification_certification_version, summary_json, activity_basis_json, checked_at, checked_by_account_id)
+    VALUES (#{checkRef}, #{applicationId}, #{checkpointCode}, #{subjectCertificationVersion}, #{qualificationCertificationVersion}, #{summaryJson}, #{activityBasisJson}, #{checkedAt}, #{checkedByAccountId})
+  </insert>
+  <sql id="CheckColumns">certification_check_id AS id, check_ref, application_id, checkpoint_code, subject_certification_version, qualification_certification_version, summary_json, activity_basis_json, checked_at, checked_by_account_id</sql>
+  <insert id="insertMaterial" useGeneratedKeys="true" keyProperty="id" keyColumn="activity_material_id">
+    INSERT INTO activity_application_material (material_ref, application_id, material_code, material_version, summary_text, certification_check_id, submitted_by_account_id, created_at)
+    VALUES (#{materialRef}, #{applicationId}, #{materialCode}, #{materialVersion}, #{summaryText}, #{certificationCheckId}, #{submittedByAccountId}, #{createdAt})
+  </insert>
+  <sql id="MaterialColumns">activity_material_id AS id, material_ref, application_id, material_code, material_version, summary_text, certification_check_id, submitted_by_account_id, created_at</sql>
+  <insert id="insertReview" useGeneratedKeys="true" keyProperty="id" keyColumn="activity_review_id">
+    INSERT INTO activity_review (material_version, relied_material_codes, review_ref, application_id, review_round, conclusion_code, location_match, time_match, projects_match, affected_scope, reason_summary, due_at, reviewer_account_id, assignment_ref, created_at)
+    VALUES (#{materialVersion}, #{reliedMaterialCodes}, #{reviewRef}, #{applicationId}, #{reviewRound}, #{conclusionCode}, #{locationMatch}, #{timeMatch}, #{projectsMatch}, #{affectedScope}, #{reasonSummary}, #{dueAt}, #{reviewerAccountId}, #{assignmentRef}, #{createdAt})
+  </insert>
+  <sql id="ReviewColumns">material_version, relied_material_codes, activity_review_id AS id, review_ref, application_id, review_round, conclusion_code, location_match, time_match, projects_match, affected_scope, reason_summary, due_at, reviewer_account_id, assignment_ref, created_at</sql>
+  <insert id="insertSpecial" useGeneratedKeys="true" keyProperty="id" keyColumn="special_confirmation_id">
+    INSERT INTO vendor_special_confirmation (material_version, special_ref, application_id, review_round, conclusion_code, basis_summary, due_at, previous_confirmation_id, current_marker, reviewer_account_id, assignment_ref, created_at)
+    VALUES (#{materialVersion}, #{specialRef}, #{applicationId}, #{reviewRound}, #{conclusionCode}, #{basisSummary}, #{dueAt}, #{previousConfirmationId}, #{currentMarker}, #{reviewerAccountId}, #{assignmentRef}, #{createdAt})
+  </insert>
+  <sql id="SpecialColumns">material_version, special_confirmation_id AS id, special_ref, application_id, review_round, conclusion_code, basis_summary, due_at, previous_confirmation_id, current_marker, reviewer_account_id, assignment_ref, created_at</sql>
+  <insert id="insertDecision" useGeneratedKeys="true" keyProperty="id" keyColumn="participation_decision_id">
+    INSERT INTO participation_decision (material_version, decision_ref, application_id, review_round, conclusion_code, effect_status_code, reason_summary, previous_decision_id, certification_check_id, current_marker, reviewer_account_id, assignment_ref, created_at)
+    VALUES (#{materialVersion}, #{decisionRef}, #{applicationId}, #{reviewRound}, #{conclusionCode}, #{effectStatusCode}, #{reasonSummary}, #{previousDecisionId}, #{certificationCheckId}, #{currentMarker}, #{reviewerAccountId}, #{assignmentRef}, #{createdAt})
+  </insert>
+  <sql id="DecisionColumns">material_version, participation_decision_id AS id, decision_ref, application_id, review_round, conclusion_code, effect_status_code, reason_summary, previous_decision_id, certification_check_id, current_marker, reviewer_account_id, assignment_ref, created_at</sql>
+  <insert id="insertTransition" useGeneratedKeys="true" keyProperty="id" keyColumn="transition_id">
+    INSERT INTO activity_application_state_transition (history_ref, application_id, decision_id, state_dimension_code, from_state_code, to_state_code, reason_code, affected_scope, actor_account_id, occurred_at)
+    VALUES (#{historyRef}, #{applicationId}, #{decisionId}, #{stateDimensionCode}, #{fromStateCode}, #{toStateCode}, #{reasonCode}, #{affectedScope}, #{actorAccountId}, #{occurredAt})
+  </insert>
+  <sql id="TransitionColumns">transition_id AS id, history_ref, application_id, decision_id, state_dimension_code, from_state_code, to_state_code, reason_code, affected_scope, actor_account_id, occurred_at</sql>
+  <insert id="insertFileLink" useGeneratedKeys="true" keyProperty="id" keyColumn="activity_material_file_link_id">
+    INSERT INTO activity_material_file_link (activity_material_id, file_metadata_id, created_at)
+    VALUES (#{activityMaterialId}, #{fileMetadataId}, #{createdAt})
+  </insert>
+  <sql id="FileLinkColumns">activity_material_file_link_id AS id, activity_material_id, file_metadata_id, created_at</sql>
+  <sql id="applicationJoined">SELECT a.application_id AS id, a.application_ref, a.organizer_id, a.market_id, a.merchant_id, a.current_marker, a.status_code, a.resume_status_code, a.reassessment_code, a.merchant_type_code, a.material_version, a.review_round, a.review_accepted, a.special_required, a.special_satisfied, a.subject_cursor, a.qualification_cursor, a.organizer_cursor, a.market_basis_hash, a.certification_basis_hash, a.material_basis_hash, a.relied_material_codes, a.accepted_policy_version, a.correction_due_at, a.submitted_at, a.created_at, a.updated_at, a.version, m.merchant_ref, m.account_id AS merchant_account_id, fm.market_ref FROM activity_application a JOIN merchant m ON m.merchant_id=a.merchant_id JOIN food_market fm ON fm.market_id=a.market_id AND fm.organizer_id=a.organizer_id</sql>
+  <select id="selectApplication" resultType="com.zcx.domain.entity.admission.AdmissionRecords$Application"><include refid="applicationJoined"/> WHERE a.application_ref=#{ref} <if test="lock">FOR UPDATE</if></select>
+  <select id="selectCurrent" resultType="com.zcx.domain.entity.admission.AdmissionRecords$Application"><include refid="applicationJoined"/> WHERE a.market_id=#{marketId} AND a.merchant_id=#{merchantId} AND a.current_marker=TRUE</select>
+  <select id="listApplications" resultType="com.zcx.domain.entity.admission.AdmissionRecords$Application"><include refid="applicationJoined"/> WHERE 1=1
+    <choose><when test="marketId != null">AND a.market_id=#{marketId} AND a.status_code != 'DRAFT'</when><when test="merchantId != null">AND a.merchant_id=#{merchantId}</when><otherwise>AND 1=0</otherwise></choose>
+    <if test="status != null and status != ''">AND a.status_code=#{status}</if> ORDER BY a.created_at DESC,a.application_id DESC
+  </select>
+  <select id="selectAffectedApplications" resultType="string">SELECT application_ref FROM activity_application WHERE market_id=#{marketId} AND current_marker=TRUE AND status_code NOT IN ('DRAFT','WITHDRAWN','ENDED_ACTIVITY') ORDER BY application_id</select>
+  <update id="updateApplication">UPDATE activity_application SET application_ref=#{item.applicationRef}, organizer_id=#{item.organizerId}, market_id=#{item.marketId}, merchant_id=#{item.merchantId}, current_marker=#{item.currentMarker}, status_code=#{item.statusCode}, resume_status_code=#{item.resumeStatusCode}, reassessment_code=#{item.reassessmentCode}, merchant_type_code=#{item.merchantTypeCode}, material_version=#{item.materialVersion}, review_round=#{item.reviewRound}, review_accepted=#{item.reviewAccepted}, special_required=#{item.specialRequired}, special_satisfied=#{item.specialSatisfied}, subject_cursor=#{item.subjectCursor}, qualification_cursor=#{item.qualificationCursor}, organizer_cursor=#{item.organizerCursor}, market_basis_hash=#{item.marketBasisHash}, certification_basis_hash=#{item.certificationBasisHash}, material_basis_hash=#{item.materialBasisHash}, relied_material_codes=#{item.reliedMaterialCodes}, accepted_policy_version=#{item.acceptedPolicyVersion}, correction_due_at=#{item.correctionDueAt}, submitted_at=#{item.submittedAt}, updated_at=#{item.updatedAt}, version=#{item.version} WHERE application_id=#{item.id} AND version=#{expectedVersion}</update>
+  <select id="latestCheck" resultType="com.zcx.domain.entity.admission.AdmissionRecords$Check">SELECT <include refid="CheckColumns"/> FROM application_certification_check WHERE application_id=#{applicationId} ORDER BY certification_check_id DESC LIMIT 1</select>
+  <select id="checkBefore" resultType="com.zcx.domain.entity.admission.AdmissionRecords$Check">SELECT <include refid="CheckColumns"/> FROM application_certification_check WHERE application_id=#{applicationId} AND checked_at &lt;=#{at} ORDER BY certification_check_id DESC LIMIT 1</select>
+  <select id="materials" resultType="com.zcx.domain.entity.admission.AdmissionRecords$Material">SELECT <include refid="MaterialColumns"/> FROM activity_application_material WHERE application_id=#{applicationId} AND material_version=#{materialVersion} ORDER BY activity_material_id</select>
+  <select id="files" resultType="com.zcx.domain.entity.admission.AdmissionRecords$FileLink">SELECT l.activity_material_file_link_id AS id,l.activity_material_id,l.file_metadata_id,l.created_at,f.object_ref FROM activity_material_file_link l JOIN activity_application_material m ON m.activity_material_id=l.activity_material_id JOIN file_metadata f ON f.file_metadata_id=l.file_metadata_id WHERE m.application_id=#{applicationId} ORDER BY l.activity_material_file_link_id</select>
+  <select id="freshFile" resultType="com.zcx.domain.entity.file.FileMetadataEntity">SELECT f.file_metadata_id AS id,f.owner_account_id,f.object_ref,f.object_key,f.object_mime,f.object_size_bytes,f.object_sha256,f.lifecycle_status_code,f.version FROM file_metadata f WHERE f.object_ref=#{ref} AND f.owner_account_id=#{owner} AND f.lifecycle_status_code='ACCESSIBLE' AND NOT EXISTS (SELECT 1 FROM merchant_certification_material_file_link c WHERE c.file_metadata_id=f.file_metadata_id) AND NOT EXISTS (SELECT 1 FROM merchant_certification_material_file_link c JOIN file_metadata pf ON pf.file_metadata_id=c.file_metadata_id WHERE pf.owner_account_id=f.owner_account_id AND pf.object_sha256=f.object_sha256) AND NOT EXISTS (SELECT 1 FROM activity_material_file_link l WHERE l.file_metadata_id=f.file_metadata_id) FOR UPDATE</select>
+  <select id="materialFile" resultType="com.zcx.domain.entity.file.FileMetadataEntity">SELECT f.file_metadata_id AS id,f.owner_account_id,f.object_ref,f.object_key,f.object_mime,f.object_size_bytes,f.object_sha256,f.lifecycle_status_code,f.version FROM file_metadata f JOIN activity_material_file_link l ON l.file_metadata_id=f.file_metadata_id JOIN activity_application_material m ON m.activity_material_id=l.activity_material_id WHERE m.application_id=#{applicationId} AND m.material_ref=#{materialRef} AND f.object_ref=#{ref} AND f.lifecycle_status_code='BOUND'</select>
+  <update id="bindFile">UPDATE file_metadata SET lifecycle_status_code='BOUND',updated_at=#{now},version=version+1 WHERE file_metadata_id=#{id} AND lifecycle_status_code='ACCESSIBLE'</update>
+  <select id="reviews" resultType="com.zcx.domain.entity.admission.AdmissionRecords$Review">SELECT <include refid="ReviewColumns"/> FROM activity_review WHERE application_id=#{applicationId} ORDER BY activity_review_id DESC</select>
+  <select id="specials" resultType="com.zcx.domain.entity.admission.AdmissionRecords$Special">SELECT <include refid="SpecialColumns"/> FROM vendor_special_confirmation WHERE application_id=#{applicationId} ORDER BY special_confirmation_id DESC</select>
+  <select id="decisions" resultType="com.zcx.domain.entity.admission.AdmissionRecords$Decision">SELECT <include refid="DecisionColumns"/> FROM participation_decision WHERE application_id=#{applicationId} ORDER BY participation_decision_id DESC</select>
+  <select id="transitions" resultType="com.zcx.domain.entity.admission.AdmissionRecords$Transition">SELECT <include refid="TransitionColumns"/> FROM activity_application_state_transition WHERE application_id=#{applicationId} ORDER BY transition_id DESC</select>
+  <update id="retireSpecial">UPDATE vendor_special_confirmation SET current_marker=FALSE WHERE application_id=#{applicationId} AND current_marker=TRUE</update>
+  <update id="retireDecision">UPDATE participation_decision SET current_marker=FALSE WHERE application_id=#{applicationId} AND current_marker=TRUE</update>
+  <update id="decisionEffect">UPDATE participation_decision SET effect_status_code=#{effect} WHERE application_id=#{applicationId} AND current_marker=TRUE</update>
+  <select id="subjectCursor" resultType="long">SELECT COALESCE(MAX(t.transition_id),0) FROM merchant_certification_state_transition t JOIN merchant_certification c ON c.cert_kind_code='SUBJECT' AND c.certification_id=t.certification_id WHERE c.merchant_id=#{merchantId} AND t.state_dimension_code='EFFECTIVENESS' AND t.to_state_code!='APPROVED_VALID'</select>
+  <select id="qualificationCursor" resultType="long">SELECT COALESCE(MAX(t.transition_id),0) FROM merchant_certification_state_transition t JOIN merchant_certification c ON c.cert_kind_code='QUALIFICATION' AND c.certification_id=t.certification_id WHERE c.merchant_id=#{merchantId} AND t.state_dimension_code='EFFECTIVENESS' AND t.to_state_code!='APPROVED_VALID'</select>
+  <select id="organizerCursor" resultType="long">SELECT COALESCE(MAX(h.audit_log_id),0) FROM organizer_certification_history h WHERE h.organizer_id=#{organizerId} AND h.to_effect_status IN ('INVALIDATED','REJECTED')</select>
+  <select id="organizerAdmin" resultType="long">SELECT MIN(m.account_id) FROM organizer_member m JOIN user_account u ON u.account_id=m.account_id JOIN account_role ar ON ar.account_id=m.account_id JOIN business_role r ON r.role_id=ar.role_id WHERE m.organizer_id=#{organizerId} AND m.is_current=TRUE AND m.effective_at &lt;=#{now} AND (m.expires_at IS NULL OR m.expires_at &gt;#{now}) AND (m.revoked_at IS NULL OR m.revoked_at &gt;#{now}) AND u.account_status_code='ACTIVE' AND ar.effective_at &lt;=#{now} AND (ar.revoked_at IS NULL OR ar.revoked_at &gt;#{now}) AND r.role_code='ORGANIZER_ADMIN' AND r.is_effective=TRUE</select>
+  <update id="settleTodos">UPDATE todo_item SET todo_state_code=#{state},completed_at=CASE WHEN #{state}='COMPLETED' THEN #{now} ELSE NULL END,completed_by_account_id=CASE WHEN #{state}='COMPLETED' THEN #{actor} ELSE NULL END,updated_at=#{now},version=version+1 WHERE source_event_key LIKE CONCAT('ADMISSION:',#{applicationRef},':%') AND todo_state_code='PENDING'</update>
+  <select id="selectPublicationConsent" resultType="com.zcx.domain.entity.admission.AdmissionRecords$PublicationConsent">
+    SELECT consent_id AS id, application_id, consent_granted, allow_merchant_name, allow_booth_name,
+           authorized_merchant_display_name, purpose_summary, active_period_scope_summary, post_event_scope_summary,
+           consented_at, withdrawn_at, withdraw_reason, updated_at, version
+    FROM activity_application_publication_consent
+    WHERE application_id = #{applicationId}
+    LIMIT 1
+  </select>
+  <insert id="insertPublicationConsent" useGeneratedKeys="true" keyProperty="id" keyColumn="consent_id">
+    INSERT INTO activity_application_publication_consent (
+      application_id, consent_granted, allow_merchant_name, allow_booth_name, authorized_merchant_display_name,
+      purpose_summary, active_period_scope_summary, post_event_scope_summary, consented_at, withdrawn_at,
+      withdraw_reason, updated_at, version
+    ) VALUES (
+      #{applicationId}, #{consentGranted}, #{allowMerchantName}, #{allowBoothName}, #{authorizedMerchantDisplayName},
+      #{purposeSummary}, #{activePeriodScopeSummary}, #{postEventScopeSummary}, #{consentedAt}, #{withdrawnAt},
+      #{withdrawReason}, #{updatedAt}, #{version}
+    )
+  </insert>
+  <update id="updatePublicationConsent">
+    UPDATE activity_application_publication_consent
+    SET consent_granted = #{item.consentGranted},
+        allow_merchant_name = #{item.allowMerchantName},
+        allow_booth_name = #{item.allowBoothName},
+        authorized_merchant_display_name = #{item.authorizedMerchantDisplayName},
+        purpose_summary = #{item.purposeSummary},
+        active_period_scope_summary = #{item.activePeriodScopeSummary},
+        post_event_scope_summary = #{item.postEventScopeSummary},
+        consented_at = #{item.consentedAt},
+        withdrawn_at = #{item.withdrawnAt},
+        withdraw_reason = #{item.withdrawReason},
+        updated_at = #{item.updatedAt},
+        version = #{item.version}
+    WHERE application_id = #{item.applicationId}
+      AND version = #{expectedVersion}
+  </update>
+  <update id="withdrawPublicationConsent">
+    UPDATE activity_application_publication_consent
+    SET consent_granted = FALSE,
+        withdrawn_at = #{now},
+        withdraw_reason = #{reason},
+        updated_at = #{now},
+        version = version + 1
+    WHERE application_id = #{applicationId}
+  </update>
+</mapper>
